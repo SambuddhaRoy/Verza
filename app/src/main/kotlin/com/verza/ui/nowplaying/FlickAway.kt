@@ -9,7 +9,6 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -93,7 +92,7 @@ fun FlickHandoff(playerOpen: Boolean, openPlayer: () -> Unit): FlickState {
             openPlayer()
             if (!wasOpen) delay(320)   // Now Playing rising
             state.label = "playing on\n${computer.name}"
-            state.fly.animateTo(1f, tween(520, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)))
+            state.fly.animateTo(1f, tween(520, easing = com.verza.ui.kit.EaseOut))
             delay(1800)
             state.label = null
             state.fly.snapTo(0f)
@@ -108,7 +107,7 @@ fun FlickHandoff(playerOpen: Boolean, openPlayer: () -> Unit): FlickState {
             state.label = "from\n${computer.name}"
             openPlayer()
             delay(520)
-            state.fly.animateTo(0f, tween(640, easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)))
+            state.fly.animateTo(0f, tween(640, easing = com.verza.ui.kit.EaseOut))
             delay(200)
             state.label = null
         }

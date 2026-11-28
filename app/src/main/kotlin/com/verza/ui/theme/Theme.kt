@@ -85,7 +85,7 @@ fun coverSwatches(url: String?): List<Color> {
 fun VerzaTheme(swatches: List<Color>, look: Look, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val target = remember(swatches, dark, look) { look.palette(swatches, dark) }
-    val accent by animateColorAsState(target.accent, tween(700), label = "accent")
+    val accent by animateColorAsState(target.accent, tween(700, easing = com.verza.ui.kit.EaseInOut), label = "accent")
     val palette = target.copy(accent = accent)
     val t = look.type
     // Material components (dialogs, menus, text buttons) take their colours and type from the look.

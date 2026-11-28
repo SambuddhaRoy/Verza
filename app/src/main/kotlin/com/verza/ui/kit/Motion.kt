@@ -1,9 +1,13 @@
 package com.verza.ui.kit
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -11,39 +15,63 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /*
- * The app's motion, in a few pieces used everywhere: things give under a finger and spring back, a
- * heart or a play button pops when it changes, cards rise into place. Springs, not durations, so a
- * movement interrupted carries on from where it was.
+ * The app's motion, with the desktop's numbers (style.css, :root), so the two move alike. What comes
+ * and goes eases out, most of the move up front, so it reads as quick; what moves between two places
+ * on screen eases in and out. Springs wherever they'll do, so a movement interrupted carries on from
+ * where it is: settle has no bounce, give overshoots about 5%, and pop, 16%, is kept for a like. A
+ * press answers at once. What's done all day (changing tab, play and pause) happens without a show,
+ * and with Remove animations on, nothing moves by itself.
  */
 
-/** A spring with a little overshoot: lively, but settled in a few hundred milliseconds. */
-fun <T> bouncy(stiffness: Float = Spring.StiffnessMediumLow) = spring<T>(dampingRatio = 0.48f, stiffness = stiffness)
+/** Things arriving and leaving. */
+val EaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/** Gives a little under the finger and springs back past its size when let go. */
+/** Things moving between two places on screen, or changing where they are. */
+val EaseInOut = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+
+/** Milliseconds to arrive, and to leave, which is quicker. */
+const val ENTER = 240
+const val EXIT = 160
+
+fun <T> enterTween() = tween<T>(ENTER, easing = EaseOut)
+fun <T> exitTween() = tween<T>(EXIT, easing = EaseOut)
+
+/** No bounce: a sheet, a page, anything that travels. */
+fun <T> settle(visibilityThreshold: T? = null) = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = visibilityThreshold)
+
+/** A slight overshoot: something let go of, or turning on. */
+fun <T> give() = spring<T>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
+
+/** A real bounce, for a like. */
+fun <T> pop() = spring<T>(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
+
+/** Gives a little under the finger at once, and springs back when let go. */
 @Composable
 fun Modifier.squish(source: InteractionSource, by: Float = 0.95f): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) by else 1f, if (pressed) spring(stiffness = Spring.StiffnessHigh) else bouncy(), label = "squish")
+    val s by animateFloatAsState(if (pressed) by else 1f, if (pressed) spring(stiffness = Spring.StiffnessHigh) else give(), label = "squish")
     return this.graphicsLayer { scaleX = s; scaleY = s }
 }
 
-/** Pops when [key] changes (not when it first shows): a heart filling, play turning to pause. */
+/** Pops when [key] changes (not when it first shows): a heart filling, or emptying. */
 @Composable
-fun Modifier.popOn(key: Any?, from: Float = 0.72f): Modifier {
+fun Modifier.popOn(key: Any?, from: Float = 0.8f): Modifier {
     val scale = remember { Animatable(1f) }
     var seen by remember { mutableStateOf<Any?>(Unseen) }
     LaunchedEffect(key) {
         if (seen === Unseen) { seen = key; return@LaunchedEffect }
         seen = key
         scale.snapTo(from)
-        scale.animateTo(1f, spring(dampingRatio = 0.32f, stiffness = Spring.StiffnessMedium))
+        scale.animateTo(1f, pop())
     }
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
@@ -51,23 +79,34 @@ fun Modifier.popOn(key: Any?, from: Float = 0.72f): Modifier {
 private object Unseen
 
 /**
- * Rises into place the first time it's composed: from a little low and small, [order] steps after
- * the first, so a row of them arrives one after another.
+ * Remove animations is on (the system's animator duration scale is 0). Compose's own animations jump
+ * to their end then; this is for what moves by itself: the flowing ground, a title scrolling by, a
+ * symbol breathing, the tilt.
  */
 @Composable
-fun Modifier.enter(order: Int = 0): Modifier {
-    val t = remember { Animatable(0f) }
-    val rise = with(LocalDensity.current) { 18f * density }
-    LaunchedEffect(Unit) {
-        delay(order.coerceAtMost(8) * 45L)
-        t.animateTo(1f, bouncy())
+fun rememberStill(): Boolean {
+    val context = LocalContext.current
+    return remember {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
-    return this.graphicsLayer {
-        val v = t.value
-        alpha = v.coerceIn(0f, 1f)
-        translationY = (1f - v) * rise
-        val s = 0.94f + 0.06f * v
-        scaleX = s; scaleY = s
+}
+
+/**
+ * Back on a sheet that drops away downward: it follows a back swipe as it's made, down by up to
+ * [reach] px through [offset]. Let go, it closes; called off, it comes back up. A back press with no
+ * swipe closes it at once.
+ */
+@Composable
+fun SheetBack(offset: Animatable<Float, AnimationVector1D>, reach: Float, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    PredictiveBackHandler { progress ->
+        try {
+            progress.collect { offset.snapTo(reach * it.progress) }
+            onClose()
+        } catch (e: CancellationException) {
+            scope.launch { offset.animateTo(0f, settle()) }
+            throw e
+        }
     }
 }
 

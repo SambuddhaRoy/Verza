@@ -98,10 +98,11 @@ import com.verza.data.mixes.StatsRepository
 import com.verza.graph
 import com.verza.playback.NowPlaying
 import com.verza.ui.kit.Cover
-import com.verza.ui.kit.bouncy
-import com.verza.ui.kit.enter
+import com.verza.ui.kit.enterTween
+import com.verza.ui.kit.exitTween
+import com.verza.ui.kit.give
 import com.verza.ui.kit.glass
-import com.verza.ui.kit.popOn
+import com.verza.ui.kit.settle
 import com.verza.ui.kit.squish
 import com.verza.ui.kit.takesTouches
 import com.verza.ui.theme.LocalPalette
@@ -282,8 +283,8 @@ internal fun GlassDock(state: DockState, modifier: Modifier) {
         state.downloads?.let { DownloadsLine(it) }
         AnimatedVisibility(
             state.now.song != null,
-            enter = expandVertically(bouncy(), expandFrom = Alignment.Bottom) + fadeIn() + scaleIn(bouncy(), initialScale = 0.85f),
-            exit = shrinkVertically() + fadeOut(),
+            enter = expandVertically(settle(), expandFrom = Alignment.Bottom) + fadeIn(enterTween()) + scaleIn(give(), initialScale = 0.9f),
+            exit = shrinkVertically(settle()) + fadeOut(exitTween()),
         ) { GlassMiniPlayer(state.now, state.openPlayer) }
         GlassTabBar(state.tabs, state.current, state.go)
     }
@@ -397,7 +398,12 @@ private fun GlassMiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
     ) {
         AnimatedContent(
             song, label = "song", modifier = Modifier.weight(1f), contentKey = { it.id },
-            transitionSpec = { (slideInVertically(bouncy()) { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
+            // Onward, the next song comes up from below as the last goes up and away; back, the other way.
+            transitionSpec = {
+                val back = !now.shuffle && now.queue.indexOfFirst { it.id == targetState.id } < now.queue.indexOfFirst { it.id == initialState.id }
+                val way = if (back) -1 else 1
+                (slideInVertically(settle()) { way * it / 2 } + fadeIn(enterTween())) togetherWith (slideOutVertically(settle()) { -way * it / 2 } + fadeOut(exitTween()))
+            },
         ) { shown ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Cover(shown.art?.let { artAt(it, 226) }, 48.dp, round = true)
@@ -417,7 +423,7 @@ private fun GlassMiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
 internal fun PlayPauseNext(now: NowPlaying, tint: Color, size: Dp = 30.dp) {
     val player = LocalContext.current.graph.player
     IconButton(onClick = player::toggle) {
-        Icon(if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (now.playing) "Pause" else "Play", tint = tint, modifier = Modifier.size(size).popOn(now.playing))
+        Icon(if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (now.playing) "Pause" else "Play", tint = tint, modifier = Modifier.size(size))
     }
     IconButton(onClick = player::next) { Icon(Icons.Rounded.SkipNext, "Next", tint = tint, modifier = Modifier.size(size)) }
 }
@@ -436,7 +442,7 @@ internal fun GlassPlayButton(playing: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     com.verza.ui.kit.GlassButton(
         if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play",
-        size = 74.dp, iconSize = 36.dp, tint = p.canvas, iconModifier = Modifier.popOn(playing),
+        size = 74.dp, iconSize = 36.dp, tint = p.canvas,
         inside = { drawRect(p.ink, alpha = 0.92f) }, onClick = onClick,
     )
 }

@@ -196,7 +196,7 @@ fun LikeButton(liked: Boolean, modifier: Modifier = Modifier, size: Dp = 40.dp, 
     val flare = remember { androidx.compose.animation.core.Animatable(0f) }
     var was by remember { mutableStateOf(liked) }
     androidx.compose.runtime.LaunchedEffect(liked) {
-        if (liked && !was) { flare.snapTo(1f); flare.animateTo(0f, androidx.compose.animation.core.tween(900)) }
+        if (liked && !was) { flare.snapTo(1f); flare.animateTo(0f, androidx.compose.animation.core.tween(900, easing = EaseOut)) }
         was = liked
     }
     val tick = rememberTick()

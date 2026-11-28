@@ -4,8 +4,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.basicMarquee
-import com.verza.ui.kit.popOn
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -155,7 +153,6 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
     // Discovery radio is searching (tens of seconds): its key breathes and ignores another tap.
     var finding by remember { mutableStateOf(false) }
     if (devices) com.verza.ui.kit.DevicesDialog(onDone = { devices = false })
-    BackHandler(onBack = onClose)
     val look = com.verza.ui.look.LocalLook.current
     // A 3D cover (data/deep/Deep.kt), seen through a window in the ground's fluted glass: when 3D covers
     // are on (they are at first), the model is here and the cover has layers. Not mid-flick: the cover
@@ -181,6 +178,9 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
     val pull = remember { Animatable(0f) }
     val shut = with(LocalDensity.current) { 140.dp.toPx() }
     val sheet = remember(onClose) { PullToClose(pull, shut, scope, onClose) }
+    // Back follows a back swipe down, as a pull does, and can be called off halfway.
+    com.verza.ui.kit.SheetBack(pull, shut, onClose)
+    val still = com.verza.ui.kit.rememberStill()
 
     CompositionLocalProvider(LocalPalette provides dark) {
         Glassed(
@@ -223,9 +223,9 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                     val rest by animateFloatAsState(if (now.playing) 1f else 0.84f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow), label = "rest")
                                     // A flick toward the computer sends the cover flying off the top, and the music with it;
                                     // one back toward you brings the computer's down from there.
-                                    // A new song's cover settles in with a little bounce.
+                                    // A new song's cover settles in, with a little give.
                                     val settle = remember { androidx.compose.animation.core.Animatable(1f) }
-                                    LaunchedEffect(song.id) { settle.snapTo(0.92f); settle.animateTo(1f, com.verza.ui.kit.bouncy()) }
+                                    LaunchedEffect(song.id) { settle.snapTo(0.96f); settle.animateTo(1f, com.verza.ui.kit.give()) }
                                     // A 3D cover is drawn under the glass, lined up with this one, which steps aside.
                                     val shown by animateFloatAsState(if (deep) 0f else 1f, androidx.compose.animation.core.tween(400), label = "shown")
                                     spot.scale = { rest * settle.value }
@@ -240,7 +240,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                 Spacer(Modifier.height(18.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(com.verza.data.shownTitle(song.title, song.artist), style = Type.Title.let { it.copy(fontSize = it.fontSize * 0.8f, lineHeight = it.lineHeight * 0.8f) }, color = Ink, maxLines = 1, modifier = Modifier.offset(x = (-16).dp).fadeEdges(16.dp, 24.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500).padding(start = 16.dp))
+                                        Text(com.verza.data.shownTitle(song.title, song.artist), style = Type.Title.let { it.copy(fontSize = it.fontSize * 0.8f, lineHeight = it.lineHeight * 0.8f) }, color = Ink, maxLines = 1, modifier = Modifier.offset(x = (-16).dp).fadeEdges(16.dp, 24.dp).then(if (still) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500)).padding(start = 16.dp), overflow = if (still) TextOverflow.Ellipsis else TextOverflow.Clip)
                                         Names(song, links, onOpen = { onClose(); onOpen(it) })
                                     }
                                     Spacer(Modifier.width(12.dp))
@@ -355,7 +355,7 @@ private fun Glyph(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
     val pressed by source.collectIsPressedAsState()
     val lamp = LocalPalette.current.accent
     // The lamp springs on and off rather than appearing.
-    val lit by animateFloatAsState(if (on == true) 1f else 0f, com.verza.ui.kit.bouncy(), label = "lamp")
+    val lit by animateFloatAsState(if (on == true) 1f else 0f, com.verza.ui.kit.give(), label = "lamp")
     val tick = com.verza.ui.kit.rememberTick()
     Box(
         Modifier.size(size).glass(CircleShape, size / 2, pressed).clickable(source, null) { tick(); onClick() }
@@ -364,7 +364,7 @@ private fun Glyph(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
         contentAlignment = Alignment.Center,
     ) {
         // Busy: the symbol breathes, so a long search reads as working rather than stuck.
-        val breath = if (busy) androidx.compose.animation.core.rememberInfiniteTransition(label = "busy").animateFloat(
+        val breath = if (busy && !com.verza.ui.kit.rememberStill()) androidx.compose.animation.core.rememberInfiniteTransition(label = "busy").animateFloat(
             1f, 0.35f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "breath",
         ) else null
         Icon(icon, null, tint = if (on == false) InkSoft else Ink, modifier = Modifier.size(iconSize).graphicsLayer { alpha = breath?.value ?: 1f })

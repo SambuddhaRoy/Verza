@@ -115,9 +115,7 @@ private const val FULL = 0.1745f
 fun rememberTilt(): State<Offset> {
     val context = LocalContext.current
     val tilt = remember { mutableStateOf(Offset.Zero) }
-    val still = remember {
-        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val still = com.verza.ui.kit.rememberStill()
     LifecycleResumeEffect(still) {
         val sensors = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val sensor = if (still) null else sensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: sensors.getDefaultSensor(Sensor.TYPE_GRAVITY)

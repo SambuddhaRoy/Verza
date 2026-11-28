@@ -35,7 +35,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.verza.R
 import com.verza.ui.kit.Word
-import com.verza.ui.kit.bouncy
+import com.verza.ui.kit.enterTween
+import com.verza.ui.kit.exitTween
+import com.verza.ui.kit.settle
 import com.verza.ui.kit.sentence
 import com.verza.ui.kit.takesTouches
 import com.verza.ui.theme.LocalPalette
@@ -75,9 +77,9 @@ fun Tour(onDone: () -> Unit) {
         Modifier.fillMaxSize().takesTouches().background(p.canvas).statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp).padding(top = 48.dp, bottom = 28.dp),
     ) {
-        // Each step slides in from the right and settles with a little give.
+        // Each step comes in from the right as the last goes left.
         AnimatedContent(i, label = "step", transitionSpec = {
-            (slideInHorizontally(bouncy()) { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
+            (slideInHorizontally(settle()) { it / 3 } + fadeIn(enterTween())) togetherWith (slideOutHorizontally(settle()) { -it / 3 } + fadeOut(exitTween()))
         }) { at ->
             val step = Steps[at]
             Column {

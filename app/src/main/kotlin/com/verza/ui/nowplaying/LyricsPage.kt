@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import com.verza.ui.kit.ChromeButton
 import com.verza.ui.kit.Glassed
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,7 +66,9 @@ fun LyricsPage(onClose: () -> Unit) {
     val graph = LocalContext.current.graph
     val now by graph.player.state.collectAsState()
     val song = now.song ?: return
-    BackHandler(onBack = onClose)
+    // Back follows a back swipe down, as on Now Playing, and can be called off halfway.
+    val back = remember { androidx.compose.animation.core.Animatable(0f) }
+    com.verza.ui.kit.SheetBack(back, with(androidx.compose.ui.platform.LocalDensity.current) { 140.dp.toPx() }, onClose)
     val look = com.verza.ui.look.LocalLook.current
     val p = look.nowPlaying(com.verza.ui.theme.LocalPalette.current)
     com.verza.ui.kit.BarIcons(light = p.dark)
@@ -76,7 +77,7 @@ fun LyricsPage(onClose: () -> Unit) {
     // Over the cover's colours, as Now Playing is, and dark like it whatever the theme.
     CompositionLocalProvider(com.verza.ui.theme.LocalPalette provides p, com.verza.ui.kit.LocalClearGlass provides true) { Glassed(
         ground = Color.Black,
-        modifier = Modifier.fillMaxSize().takesTouches(),
+        modifier = Modifier.fillMaxSize().takesTouches().graphicsLayer { translationY = back.value },
         content = { look.NowPlayingBackground(song.art?.let { artAt(it, 226) }) },
     ) {
         // The lines fade into the top rather than running into the status bar.

@@ -1,6 +1,12 @@
 package com.verza.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import com.verza.ui.kit.enterTween
+import com.verza.ui.kit.exitTween
+import com.verza.ui.kit.settle
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -66,6 +72,8 @@ private val Tabs = listOf(
     Tab("search", "Search", Icons.Rounded.Search, search = true),
 )
 
+private fun isTab(entry: androidx.navigation.NavBackStackEntry) = Tabs.any { it.route == entry.destination.route }
+
 /** The whole app: the pages over the look's ground, and the look's dock floating over them. */
 
 @Composable
@@ -93,12 +101,19 @@ fun Shell() {
             content = {
                 look.Backdrop(Modifier.fillMaxSize())
                 CompositionLocalProvider(LocalDockHeight provides dock, LocalOpen provides open) {
+                    val inStep = androidx.compose.animation.core.tween<Float>(com.verza.ui.kit.ENTER, easing = androidx.compose.animation.core.LinearEasing)
                     NavHost(
                         navController = nav,
                         startDestination = "home",
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                        enterTransition = { fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.scaleIn(com.verza.ui.kit.bouncy(androidx.compose.animation.core.Spring.StiffnessMedium), initialScale = 0.96f) },
-                        exitTransition = { fadeOut(androidx.compose.animation.core.tween(160)) },
+                        // Between tabs, at once: it's done all day. (The new tab shows a frame later, from nothing,
+                        // so the two are never drawn over each other.) Into a page (an album, Settings), it comes in
+                        // from the right as the one under it fades; back, it goes out that way as the one under it
+                        // comes back, the two fading in step with a back swipe, which can be called off halfway.
+                        enterTransition = { if (isTab(targetState)) fadeIn(androidx.compose.animation.core.snap()) else slideInHorizontally(settle()) { it / 6 } + fadeIn(enterTween()) },
+                        exitTransition = { if (isTab(targetState)) ExitTransition.None else fadeOut(exitTween()) },
+                        popEnterTransition = { fadeIn(inStep) },
+                        popExitTransition = { slideOutHorizontally(settle()) { it / 6 } + fadeOut(inStep) },
                     ) {
                         composable("home") { HomePage(onOpen = open, onSettings = { nav.navigate("settings") }) }
                         composable("settings") { SettingsPage(onBack = { nav.popBackStack() }, onSignIn = { nav.navigate("signin") }, onEqualizer = { nav.navigate("equalizer") }) }

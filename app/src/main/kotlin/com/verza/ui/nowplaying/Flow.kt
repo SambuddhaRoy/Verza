@@ -70,8 +70,11 @@ private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: B
     }
     var time by remember { mutableFloatStateOf(0f) }
     // Thirty frames a second while it's on screen, fifteen and slower behind the pages (where every
-    // glass pane over it redraws with it); the composition leaving stops it.
-    LaunchedEffect(ambient) {
+    // glass pane over it redraws with it); the composition leaving stops it. With Remove animations on,
+    // a moment of the flow, held, as the desktop holds it.
+    val still = com.verza.ui.kit.rememberStill()
+    LaunchedEffect(ambient, still) {
+        if (still) { time = 40f; return@LaunchedEffect }
         val start = withFrameNanos { it }
         val step = if (ambient) 66_000_000L else 33_000_000L
         var last = 0L
