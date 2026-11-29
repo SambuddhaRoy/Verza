@@ -62,16 +62,20 @@ fun Modifier.squish(source: InteractionSource, by: Float = 0.95f): Modifier {
     return this.graphicsLayer { scaleX = s; scaleY = s }
 }
 
-/** Pops when [key] changes (not when it first shows): a heart filling, or emptying. */
+/**
+ * Pops when [key] changes (not when it first shows): a heart filling or emptying on [pop], play turning
+ * to pause on [give], from a little smaller ([from]). Nothing waits on it, so even keys pressed all day
+ * keep it.
+ */
 @Composable
-fun Modifier.popOn(key: Any?, from: Float = 0.8f): Modifier {
+fun Modifier.popOn(key: Any?, from: Float = 0.8f, spring: androidx.compose.animation.core.SpringSpec<Float> = pop()): Modifier {
     val scale = remember { Animatable(1f) }
     var seen by remember { mutableStateOf<Any?>(Unseen) }
     LaunchedEffect(key) {
         if (seen === Unseen) { seen = key; return@LaunchedEffect }
         seen = key
         scale.snapTo(from)
-        scale.animateTo(1f, pop())
+        scale.animateTo(1f, spring)
     }
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }

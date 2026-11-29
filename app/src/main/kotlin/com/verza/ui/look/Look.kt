@@ -43,7 +43,14 @@ data class Types(
     val body: TextStyle,
     val small: TextStyle,
     val tab: TextStyle,
-)
+) {
+    /** The same styles in another face: [display] for what names things, [text] for the rest. */
+    fun inFace(text: androidx.compose.ui.text.font.FontFamily, display: androidx.compose.ui.text.font.FontFamily) = Types(
+        masthead.copy(fontFamily = display), section.copy(fontFamily = display), title.copy(fontFamily = display),
+        headline.copy(fontFamily = text), rowTitle.copy(fontFamily = text), rowSubtitle.copy(fontFamily = text),
+        body.copy(fontFamily = text), small.copy(fontFamily = text), tab.copy(fontFamily = text),
+    )
+}
 
 /** How a look sets the words that name things: pages, sections, buttons, tabs. */
 enum class Case {

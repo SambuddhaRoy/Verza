@@ -58,6 +58,8 @@ class Settings(private val context: Context) {
     val standbyFace = int("standby_face", 0)
 
     val quality = Setting(context, stringPreferencesKey("audio_quality"), Quality.HIGH.name)
+    /** The face (ui/look/Fonts.kt, face): "system", "inter", "serif", "mono", "condensed", or a picked file. */
+    val font = Setting(context, stringPreferencesKey("font"), "system")
 
     // The sound: equaliser, bass and loudness, kept as the old app kept them.
     val eqOn = bool("eq_enabled", false)

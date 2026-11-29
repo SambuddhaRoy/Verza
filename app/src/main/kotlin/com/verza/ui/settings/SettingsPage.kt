@@ -139,6 +139,7 @@ fun SettingsPage(onBack: () -> Unit, onSignIn: () -> Unit, onEqualizer: () -> Un
                         }
                     }
                 }
+                item { Group("Look", Modifier.padding(horizontal = 16.dp)) { FontRow() } }
                 item { Group("Downloads", Modifier.padding(horizontal = 16.dp)) { Lossless() } }
                 item {
                     Group("Devices", Modifier.padding(horizontal = 16.dp), footer = "Your playlists and likes stay in sync with your computers. Nothing is ever deleted.") {
@@ -280,6 +281,47 @@ private fun Toggle(title: String, subtitle: String, setting: Setting<Boolean>) {
             Text(subtitle, style = Type.Small, color = LocalPalette.current.inkMuted)
         }
         Switch(checked = on, onCheckedChange = null)
+    }
+}
+
+/**
+ * The face: the phone's own (the default), Inter, the system's serif, mono or condensed, or any font
+ * file the listener picks. Each choice in the menu is set in itself.
+ */
+@Composable
+private fun FontRow() {
+    val context = LocalContext.current
+    val graph = context.graph
+    val scope = rememberCoroutineScope()
+    val p = LocalPalette.current
+    val choice by graph.settings.font.flow.collectAsState(initial = "system")
+    var open by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val chosen = withContext(Dispatchers.IO) { com.verza.ui.look.Fonts.import(context, uri) }
+            if (chosen == null) note = "That file isn't a font Verza can use"
+            else { note = null; graph.settings.font.set(chosen); withContext(Dispatchers.IO) { com.verza.ui.look.Fonts.forgetOthers(context, chosen) } }
+        }
+    }
+    androidx.compose.foundation.layout.Box {
+        Row(Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Font", style = Type.RowTitle, color = p.ink)
+                Text(note ?: "Use your phone's font, or pick another", style = Type.Small, color = p.inkMuted)
+            }
+            Text(com.verza.ui.look.Fonts.label(choice), style = Type.RowTitle, color = p.accent)
+        }
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
+            for ((value, label) in com.verza.ui.look.Fonts.CHOICES) androidx.compose.material3.DropdownMenuItem(
+                text = { Text(label, fontFamily = remember(value) { com.verza.ui.look.Fonts.face(value, context).second }, color = if (value == choice) p.accent else p.ink) },
+                onClick = { open = false; scope.launch { graph.settings.font.set(value) } },
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(if (choice.startsWith("file:")) "${com.verza.ui.look.Fonts.label(choice)}, or another file" else "From a file", color = if (choice.startsWith("file:")) p.accent else p.ink) },
+                onClick = { open = false; pick.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/vnd.ms-opentype", "application/octet-stream")) },
+            )
+        }
     }
 }
 

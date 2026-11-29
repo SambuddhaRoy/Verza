@@ -59,6 +59,10 @@ private fun Card.old() = HomeItem(title, subtitle, art, song?.id, page)
 class MusicRepository(private val youtube: YouTube) {
     suspend fun searchSongs(query: String): Result<List<MusicItem>> = runCatching { youtube.searchSongs(query).map { it.old() } }
     suspend fun radio(videoId: String): Result<List<MusicItem>> = runCatching { youtube.radio(videoId).map { it.old() } }
+    /** An album's songs, wearing its cover: an album page's rows have no picture of their own. */
+    suspend fun albumSongs(browseId: String): Result<List<MusicItem>> = runCatching {
+        youtube.album(browseId).let { a -> a.songs.map { s -> (if (s.art == null) s.copy(art = a.art) else s).old() } }
+    }
     suspend fun searchItems(query: String, filter: SearchFilter): Result<List<HomeItem>> = runCatching { youtube.search(query, filter.filter).map { it.old() } }
     suspend fun subscribedArtists(): Result<List<HomeItem>> = runCatching { youtube.accountArtists().map { it.old() } }
     suspend fun artistPage(browseId: String): Result<ArtistDetail> = runCatching {

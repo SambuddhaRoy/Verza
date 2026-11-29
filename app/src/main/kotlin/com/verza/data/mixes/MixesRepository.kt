@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,7 +25,7 @@ import java.util.Calendar
 
 // ── Curated mix model ────────────────────────────────────────────────────────
 
-enum class MixKind { DAYLIST, DISCOVER, RELEASE_RADAR, GENRE, VIBE, LISTENBRAINZ, SPOTIFY }
+enum class MixKind { DAYLIST, DISCOVER, RELEASE_RADAR, GENRE, VIBE, LISTENBRAINZ, SPOTIFY, BECAUSE }
 
 /**
  * A Verza-curated playlist generated *on device* from the user's own play history plus YouTube's
@@ -40,6 +41,8 @@ data class CuratedMix(
     val subtitle: String,
     val items: List<HomeItem>,
     val generatedAt: Long,
+    /** "Because you listened to" whom, for that kind. */
+    val artist: String? = null,
 )
 
 private val Context.mixesStore by preferencesDataStore(name = "verza_mixes")
@@ -59,12 +62,24 @@ class MixesRepository(
     private val prefs: PreferencesRepository,
     private val listenBrainz: ListenBrainzRepository,
     private val spotify: SpotifyMixes,
+    private val homes: HomeSync,
+    private val cookie: StateFlow<String?>,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    // v2: Daylist and Discover are seeded by Taste now. A new key regenerates them straight away
-    // rather than showing the recency-seeded versions for up to a week.
-    private val mixesKey = stringPreferencesKey("curated_mixes_v2")
-    private val attemptKey = androidx.datastore.preferences.core.longPreferencesKey("curated_mixes_attempt_v2")
+    // v3: Release radar is songs now (as the desktop's, so the two can share it), and "because you
+    // listened to" is made here. A new key makes them straight away.
+    private val mixesKey = stringPreferencesKey("curated_mixes_v3")
+    private val attemptKey = androidx.datastore.preferences.core.longPreferencesKey("curated_mixes_attempt_v3")
+
+    // The account's Home (HomeSync), kept so a cold start shows the one last read.
+    private val sharedKey = stringPreferencesKey("shared_home_v1")
+    private val _shared = MutableStateFlow<HomeSync.Home?>(null)
+    private val pullLock = Mutex()
+    private val shareLock = Mutex()
+    private var pulledAt = 0L
+    /** The last read of the account worked: only then is sharing safe (it deletes the Home it read). */
+    private var pulledOk = false
+    private val signedIn get() = !cookie.value.isNullOrBlank()
 
     // ListenBrainz mixes are kept apart: they come from another service on their own schedule, and
     // connecting or disconnecting must not wait on, or be undone by, a regeneration of the others.
@@ -79,14 +94,24 @@ class MixesRepository(
     private val _mixes = MutableStateFlow<List<CuratedMix>>(emptyList())
     private val _lb = MutableStateFlow<List<CuratedMix>>(emptyList())
     private val _sp = MutableStateFlow<List<CuratedMix>>(emptyList())
-    val mixes: StateFlow<List<CuratedMix>> =
-        combine(_mixes, _lb, _sp) { own, lb, sp -> sp + own + lb }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Home's mixes: this phone's, and signed in, the account's, each the newest made anywhere. */
+    private val all: StateFlow<List<CuratedMix>> = combine(_mixes, _lb, _sp, _shared, cookie) { own, lb, sp, shared, c ->
+        if (c.isNullOrBlank()) sp + own + lb else HomeSync.merge(sp + own + lb, shared, System.currentTimeMillis())
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** "Made for you". */
+    val mixes: StateFlow<List<CuratedMix>> = all.map { l -> l.filter { it.kind != MixKind.BECAUSE } }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** "Because you listened to", shelves of their own. */
+    val because: StateFlow<List<CuratedMix>> = all.map { l -> l.filter { it.kind == MixKind.BECAUSE } }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** The Spotify mixes alone, for Settings to name what's followed. */
     val spotifyMixes: StateFlow<List<CuratedMix>> = _sp
 
     init {
         scope.launch {
+            _shared.value = runCatching { context.mixesStore.data.first()[sharedKey]?.let { json.decodeFromString<HomeSync.Home>(it) } }.getOrNull()
             _mixes.value = loadCached()
             refresh()
         }
@@ -100,7 +125,33 @@ class MixesRepository(
         }
     }
 
-    fun getMix(id: String): CuratedMix? = (_sp.value + _mixes.value + _lb.value).firstOrNull { it.id == id }
+    fun getMix(id: String): CuratedMix? = all.value.firstOrNull { it.id == id } ?: (_sp.value + _mixes.value + _lb.value).firstOrNull { it.id == id }
+
+    /**
+     * The account's Home, read at most every five minutes (or now, [force]): another device's newer
+     * mixes show here, and aren't made again here. Home calls it when it opens.
+     */
+    suspend fun pull(force: Boolean = false) = pullLock.withLock {
+        if (!signedIn || (!force && System.currentTimeMillis() - pulledAt < 5 * 60_000L)) return@withLock
+        runCatching { homes.read() }
+            .onSuccess { home ->
+                pulledAt = System.currentTimeMillis(); pulledOk = true
+                _shared.value = home
+                runCatching { context.mixesStore.edit { if (home == null) it.remove(sharedKey) else it[sharedKey] = json.encodeToString(home) } }
+            }
+            .onFailure { pulledOk = false }
+    }
+
+    /** Shares Home when this phone has a mix the account doesn't, or a newer one. */
+    private suspend fun share() = shareLock.withLock {
+        if (!signedIn || !pulledOk) return@withLock
+        val shared = _shared.value
+        val merged = HomeSync.merge(_sp.value + _mixes.value + _lb.value, shared, System.currentTimeMillis())
+        if (!HomeSync.hasNews(merged, shared)) return@withLock
+        val home = runCatching { homes.share(merged) }.getOrNull() ?: return@withLock
+        _shared.value = home
+        runCatching { context.mixesStore.edit { it[sharedKey] = json.encodeToString(home) } }
+    }
 
     /** A forced rebuild of the Spotify mixes, after one is followed or dropped. */
     fun rebuildSpotify() = scope.launch { refreshSpotify(force = true) }
@@ -114,7 +165,7 @@ class MixesRepository(
         val cached = _sp.value.associateBy { it.id }
         if (!force && ids.all { id -> cached["sp_$id"]?.let { !isStale(it) } == true } && cached.size == ids.size) return@withLock
         val next = ids.mapNotNull { id ->
-            val old = cached["sp_$id"]
+            val old = listOfNotNull(cached["sp_$id"], sharedMix("sp_$id")).maxByOrNull { it.generatedAt }
             if (!force && old != null && !isStale(old)) return@mapNotNull old
             val list = runCatching { spotify.fetch(id) }.getOrNull() ?: return@mapNotNull old
             val items = listenBrainz.matched(list.pairs)
@@ -123,6 +174,7 @@ class MixesRepository(
         }
         _sp.value = next
         persist(next, spKey)
+        share()
     }
 
     /** A forced rebuild on the app's own scope, so leaving Settings mid-build does not cancel it. */
@@ -142,6 +194,7 @@ class MixesRepository(
         }
         _lb.value = next
         persist(next, lbKey)
+        share()
     }
 
     /**
@@ -153,7 +206,9 @@ class MixesRepository(
      * least to gain from it. A missing mix is now retried on a cooldown rather than immediately.
      */
     suspend fun refresh() {
-        val current = _mixes.value.associateBy { it.id }
+        pull()
+        // Each mix, the newest made: here, or on another device signed in to the same account.
+        val current = (_mixes.value + _shared.value?.mixes.orEmpty()).groupBy { it.id }.mapValues { (_, l) -> l.maxBy { it.generatedAt } }
         val sinceAttempt = System.currentTimeMillis() - lastAttemptAt()
         val retryMissing = sinceAttempt > MISSING_RETRY_MS
 
@@ -168,7 +223,7 @@ class MixesRepository(
         coroutineScope {
             val daylist = async { regenerate("daylist") { generateDaylist() } }
             val discover = async { regenerate("discover") { generateDiscover() } }
-            val radar = async { regenerate("release_radar") { generateReleaseRadar() } }
+            val radar = async { regenerate("release") { generateReleaseRadar() } }
             // Genre and vibe mixes are generated together, since they share one set of lookups, and
             // how many there are depends on the listener. Kept if a regeneration comes back empty
             // (offline, MusicBrainz down) rather than disappearing.
@@ -180,10 +235,39 @@ class MixesRepository(
                     else -> generateTasteMixes().ifEmpty { cachedTaste }
                 }
             }
-            val list = listOfNotNull(daylist.await(), discover.await(), radar.await()) + taste.await()
+            val cachedBecause = listOf("because", "because2").mapNotNull { current[it] }
+            val because = async {
+                when {
+                    cachedBecause.isNotEmpty() && cachedBecause.none(::isStale) -> cachedBecause
+                    cachedBecause.isEmpty() && !retryMissing -> emptyList()
+                    else -> generateBecause().ifEmpty { cachedBecause }
+                }
+            }
+            val list = listOfNotNull(daylist.await(), discover.await(), radar.await()) + taste.await() + because.await()
             _mixes.value = list
             persist(list)
             if (retryMissing) recordAttempt()
+        }
+        share()
+    }
+
+    /**
+     * "Because you listened to": for the two artists played most in the last fortnight, YouTube's radio
+     * from the song of theirs listened to longest, without that artist's own songs (neighbours, not more
+     * of the same), and each song once across the two. The desktop makes these the same way.
+     */
+    private suspend fun generateBecause(): List<CuratedMix> {
+        val now = System.currentTimeMillis()
+        val seeds = HomeShelves.from(dao.playsWithSongs(), now).seeds.filter { isStreamable(it.songId) }
+        val seen = HashSet<String>()
+        return seeds.mapIndexedNotNull { i, seed ->
+            val name = seed.artist.lowercase()
+            val songs = music.radio(seed.songId).getOrDefault(emptyList())
+                .filter { it.id != seed.songId && isStreamable(it.id) && !it.artist.lowercase().contains(name) }
+                .filter { seen.add(com.verza.data.SameSong.key(it.title, it.artist)) }
+                .take(20).map { it.toHomeSong() }
+            if (songs.size < HomeShelves.MIN_SONGS) null
+            else CuratedMix(if (i == 0) "because" else "because2", MixKind.BECAUSE, "More like ${seed.artist}", "Because you listened to ${seed.artist}", songs, now, seed.artist)
         }
     }
 
@@ -277,10 +361,14 @@ class MixesRepository(
                 .forEach { rel -> out.putIfAbsent(rel.browseId ?: rel.playlistId!!, rel) }
             if (out.size >= 24) break
         }
-        val list = out.values.toList().take(20)
+        // Songs, not covers: three from each new release, so it plays like the other mixes and is the
+        // same mix as the desktop's.
+        val list = coroutineScope {
+            out.values.take(10).map { rel -> async { rel.browseId?.let { music.albumSongs(it).getOrNull() }.orEmpty().take(3) } }.flatMap { it.await() }
+        }.filter { isStreamable(it.id) }.map { it.toHomeSong() }.distinctBy { it.videoId }.take(24)
         if (list.size < 4) return null
         return CuratedMix(
-            id = "release_radar",
+            id = "release",
             kind = MixKind.RELEASE_RADAR,
             title = "Release radar",
             subtitle = "New releases from artists you play",
@@ -393,18 +481,13 @@ class MixesRepository(
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private fun isStale(mix: CuratedMix): Boolean {
-        val age = System.currentTimeMillis() - mix.generatedAt
-        return when (mix.kind) {
-            // Daylist turns over with the day; also refresh if it's a few hours old.
-            MixKind.DAYLIST -> mix.title != currentDaypart().second || age > 3 * 60 * 60_000L
-            // Weekly playlists land on Mondays; twice a day picks a new week up soon enough.
-            MixKind.LISTENBRAINZ -> age > 12 * 60 * 60_000L
-            // A Daily Mix changes every day, Discover Weekly on Mondays: twice a day catches both.
-            MixKind.SPOTIFY -> age > 12 * 60 * 60_000L
-            else -> age > 7 * 24 * 60 * 60_000L
-        }
-    }
+    // The day's mix turns over with the part of the day, or after three hours; ListenBrainz and Spotify
+    // lists twice a day (weekly ones land on Mondays, a Daily Mix daily); "because" daily; the rest
+    // weekly. The same on every device (HomeSync), so they agree on when a mix is due.
+    private fun isStale(mix: CuratedMix): Boolean = HomeSync.isStale(mix, System.currentTimeMillis())
+
+    /** The account's copy of [id], if it has one. */
+    private fun sharedMix(id: String): CuratedMix? = _shared.value?.mixes?.firstOrNull { it.id == id }
 
     private fun currentDaypart(): Pair<List<Int>, String> =
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {

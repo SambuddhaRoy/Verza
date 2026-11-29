@@ -30,6 +30,17 @@ internal fun JsonElement.findAll(key: String): List<JsonObject> {
     return out
 }
 
+/** The first string anywhere in the tree that [take] takes, depth first. */
+internal fun JsonElement.firstText(take: (String) -> Boolean): String? {
+    when (this) {
+        is JsonObject -> for (v in values) v.firstText(take)?.let { return it }
+        is JsonArray -> for (v in this) v.firstText(take)?.let { return it }
+        is JsonPrimitive -> if (isString && take(content)) return content
+        else -> Unit
+    }
+    return null
+}
+
 /** The first value stored under [key], depth first. */
 internal fun JsonElement.findFirst(key: String): JsonElement? {
     when (this) {

@@ -1,7 +1,6 @@
 package com.verza.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import com.verza.ui.kit.enterTween
@@ -106,12 +105,13 @@ fun Shell() {
                         navController = nav,
                         startDestination = "home",
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                        // Between tabs, at once: it's done all day. (The new tab shows a frame later, from nothing,
-                        // so the two are never drawn over each other.) Into a page (an album, Settings), it comes in
+                        // Between tabs, a quick fade through and no travel: it's done all day, so it's over almost as
+                        // it starts, but it isn't a hard cut (the old tab is all but gone before the new one shows,
+                        // so the two are never drawn over each other). Into a page (an album, Settings), it comes in
                         // from the right as the one under it fades; back, it goes out that way as the one under it
                         // comes back, the two fading in step with a back swipe, which can be called off halfway.
-                        enterTransition = { if (isTab(targetState)) fadeIn(androidx.compose.animation.core.snap()) else slideInHorizontally(settle()) { it / 6 } + fadeIn(enterTween()) },
-                        exitTransition = { if (isTab(targetState)) ExitTransition.None else fadeOut(exitTween()) },
+                        enterTransition = { if (isTab(targetState)) fadeIn(androidx.compose.animation.core.tween(150, delayMillis = 50, easing = com.verza.ui.kit.EaseOut)) else slideInHorizontally(settle()) { it / 6 } + fadeIn(enterTween()) },
+                        exitTransition = { if (isTab(targetState)) fadeOut(androidx.compose.animation.core.tween(70, easing = com.verza.ui.kit.EaseOut)) else fadeOut(exitTween()) },
                         popEnterTransition = { fadeIn(inStep) },
                         popExitTransition = { slideOutHorizontally(settle()) { it / 6 } + fadeOut(inStep) },
                     ) {

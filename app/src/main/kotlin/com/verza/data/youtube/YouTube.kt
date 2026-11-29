@@ -82,8 +82,31 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
     suspend fun album(id: String): Album = parseAlbum(browse(id))
     suspend fun artist(id: String): Artist = parseArtist(browse(id))
 
-    /** The signed-in account's saved playlists, and the artists it follows. */
-    suspend fun accountPlaylists(): List<Card> = parsePages(browse("FEmusic_liked_playlists"))
+    /** The signed-in account's saved playlists, and the artists it follows. Not Home's own (HomeSync). */
+    suspend fun accountPlaylists(): List<Card> = parsePages(browse("FEmusic_liked_playlists")).filter { it.title != com.verza.data.mixes.HomeSync.TITLE }
+
+    /** The ids of the account's playlists called [title], from its first page of them, which a new one tops. */
+    suspend fun playlistsCalled(title: String): List<String> =
+        browse("FEmusic_liked_playlists").findAll("musicTwoRowItemRenderer")
+            .filter { r -> r.child("title")?.findFirst("runs")?.array.orEmpty().joinToString("") { it.child("text").string.orEmpty() } == title }
+            .mapNotNull { r -> r.child("navigationEndpoint").child("browseEndpoint").child("browseId").string?.removePrefix("VL") }
+
+    /**
+     * A playlist's description (the first text [isDescription] takes) and every song in it, in order,
+     * a song as often as it's there: a page is a hundred songs, and the next is asked for by token.
+     */
+    suspend fun playlistWhole(id: String, isDescription: (String) -> Boolean): Pair<String, List<Song>> {
+        var page = browse("VL" + id.removePrefix("VL"))
+        val description = page.firstText(isDescription).orEmpty()
+        val songs = ArrayList<Song>()
+        repeat(20) {
+            // A row that won't read (a song taken down) still counts, so the songs after it stay in their places.
+            songs += page.findAll("musicResponsiveListItemRenderer").map { parseSongRow(it) ?: Song("", "", "") }
+            val token = page.findFirst("continuationItemRenderer")?.findFirst("continuationCommand").child("token").string ?: return description to songs
+            page = post("browse") { put("continuation", token) }
+        }
+        return description to songs
+    }
     /** The account's Liked Music playlist. */
     suspend fun accountLiked(): List<Song> = parseSongs(browse("VLLM"))
     suspend fun accountArtists(): List<Card> = parsePages(browse("FEmusic_library_corpus_artists"))
@@ -145,9 +168,22 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
     }
 
     /** A private playlist on the account; its id, or null. */
-    suspend fun createPlaylist(title: String): String? =
-        (post("playlist/create") { put("title", title); put("privacyStatus", "PRIVATE") } as? JsonObject)
+    suspend fun createPlaylist(title: String, description: String = ""): String? =
+        (post("playlist/create") { put("title", title); put("privacyStatus", "PRIVATE"); if (description.isNotEmpty()) put("description", description) } as? JsonObject)
             ?.get("playlistId")?.jsonPrimitive?.contentOrNull
+
+    /**
+     * Adds [videoIds] in their order, a hundred a request, a song as often as it's given: without
+     * DEDUPE_OPTION_SKIP, YouTube refuses a whole batch for one song already there.
+     */
+    suspend fun addAll(playlistId: String, videoIds: List<String>): Boolean = videoIds.chunked(100).all { batch ->
+        (post("browse/edit_playlist") {
+            put("playlistId", playlistId.removePrefix("VL"))
+            putJsonArray("actions") {
+                for (v in batch) add(buildJsonObject { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", v); put("dedupeOption", "DEDUPE_OPTION_SKIP") })
+            }
+        } as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull == "STATUS_SUCCEEDED"
+    }
 
     suspend fun addToPlaylist(playlistId: String, videoId: String): Boolean =
         editPlaylist(playlistId) { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) }

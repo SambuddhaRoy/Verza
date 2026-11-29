@@ -102,6 +102,7 @@ import com.verza.ui.kit.enterTween
 import com.verza.ui.kit.exitTween
 import com.verza.ui.kit.give
 import com.verza.ui.kit.glass
+import com.verza.ui.kit.popOn
 import com.verza.ui.kit.settle
 import com.verza.ui.kit.squish
 import com.verza.ui.kit.takesTouches
@@ -119,8 +120,8 @@ import kotlinx.coroutines.launch
  * flutes faint until pressed; everything else is flat: covers, groups of rows, and the buttons in a
  * page, which are a pill of faint ink (or solid ink, for the one to press).
  *
- * One face, Inter: bold at its display size for what names things (pages, sections, songs, records),
- * its text size for reading and pressing. Until 2.8.0 this was Soft glass: controls were the page's
+ * One face, the phone's own unless another is chosen (Settings > Look > Font; Inter until November
+ * 2026): bold for what names things (pages, sections, songs, records), regular for reading and pressing. Until 2.8.0 this was Soft glass: controls were the page's
  * material raised out of it and sinking under a finger (neumorphism), names were serifs, and a level
  * meter sat under the cover. The listener asked for the glass alone, a bold sans, and less going on.
  * The song's colour is spent in a few places only: Home's play key, the played part of the mini
@@ -169,8 +170,9 @@ object GlassLook : Look("soft", "Glass", "Flat pages, fluted glass over them, on
 
     private val figures = "tnum"
 
-    // One face: Inter bold at its display size for what names things (pages, sections, songs), at its
-    // text size for everything you read or press. Five styles on a page at most; no spaced-out capitals.
+    // One face, bold for what names things (pages, sections, songs), regular for everything you read or
+    // press; set here in Inter, and drawn in the face chosen (Types.inFace, VerzaTheme). Five styles on a
+    // page at most; no spaced-out capitals.
     override val type = Types(
         masthead = TextStyle(fontFamily = Fonts.InterDisplay, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-0.022).em),
         section = TextStyle(fontFamily = Fonts.InterDisplay, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.016).em),
@@ -423,7 +425,7 @@ private fun GlassMiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
 internal fun PlayPauseNext(now: NowPlaying, tint: Color, size: Dp = 30.dp) {
     val player = LocalContext.current.graph.player
     IconButton(onClick = player::toggle) {
-        Icon(if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (now.playing) "Pause" else "Play", tint = tint, modifier = Modifier.size(size))
+        Icon(if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (now.playing) "Pause" else "Play", tint = tint, modifier = Modifier.size(size).popOn(now.playing, 0.86f, give()))
     }
     IconButton(onClick = player::next) { Icon(Icons.Rounded.SkipNext, "Next", tint = tint, modifier = Modifier.size(size)) }
 }
@@ -442,7 +444,7 @@ internal fun GlassPlayButton(playing: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     com.verza.ui.kit.GlassButton(
         if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play",
-        size = 74.dp, iconSize = 36.dp, tint = p.canvas,
+        size = 74.dp, iconSize = 36.dp, tint = p.canvas, iconModifier = Modifier.popOn(playing, 0.86f, give()),
         inside = { drawRect(p.ink, alpha = 0.92f) }, onClick = onClick,
     )
 }

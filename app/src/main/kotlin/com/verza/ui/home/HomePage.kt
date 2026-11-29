@@ -38,51 +38,23 @@ import com.verza.ui.page.Shelf
 import com.verza.ui.theme.LocalPalette
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
-import kotlinx.serialization.builtins.ListSerializer
 
 /**
- * Home's shelves that come from the play log: [local] at once (null until read), and the "because you
- * listened to" radios, from their last saved copy and then refreshed.
+ * Home's shelves that come from the play log, [local] (null until read). "Because you listened to" is a
+ * mix now (MixesRepository), so it's the same on every device signed in.
  */
 class HomeModel(graph: Graph) : ViewModel() {
     private val _local = MutableStateFlow<HomeShelves.Shelves?>(null)
     val local: StateFlow<HomeShelves.Shelves?> = _local.asStateFlow()
-    private val _because = MutableStateFlow<List<Section>>(emptyList())
-    val because: StateFlow<List<Section>> = _because.asStateFlow()
 
     init {
         viewModelScope.launch {
-            val shelves = withContext(Dispatchers.IO) { HomeShelves.from(graph.db.stats().playsWithSongs(), System.currentTimeMillis()) }
-            _local.value = shelves
-            graph.saved.load("because", ListSerializer(Section.serializer())) {
-                val radios = coroutineScope {
-                    shelves.seeds.map { seed ->
-                        async {
-                            runCatching {
-                                val songs = graph.youtube.radio(seed.songId).filter { it.id != seed.songId }.take(20)
-                                Section("because you listened to ${seed.artist}", songs.map { Card(it.title, it.artist, it.art, song = it) })
-                            }.getOrNull()
-                        }
-                    }.awaitAll()
-                }
-                // Every lookup failed: offline. Keep the saved copy rather than emptying the shelves.
-                if (shelves.seeds.isNotEmpty() && radios.all { it == null }) error("offline")
-                // Each song once across them: Coldplay's radio and Keane's both carried End of Beginning,
-                // Sailor Song and Demons.
-                val seen = HashSet<String>()
-                radios.filterNotNull()
-                    .map { sec -> sec.copy(cards = sec.cards.filter { c -> seen.add(com.verza.data.SameSong.key(c.title, c.subtitle)) }) }
-                    .filter { it.cards.size >= HomeShelves.MIN_SONGS }
-            }.catch { }.collect { _because.value = it }
+            _local.value = withContext(Dispatchers.IO) { HomeShelves.from(graph.db.stats().playsWithSongs(), System.currentTimeMillis()) }
         }
     }
 }
@@ -98,7 +70,9 @@ fun HomePage(onOpen: (String) -> Unit, onSettings: () -> Unit) {
     val graph = LocalContext.current.graph
     val model: HomeModel = viewModel(factory = viewModelFactory { initializer { HomeModel(graph) } })
     val local by model.local.collectAsState()
-    val because by model.because.collectAsState()
+    val because by graph.mixes.because.collectAsState()
+    // Anything another device made since shows here: the account is read when Home opens (at most every five minutes).
+    androidx.compose.runtime.LaunchedEffect(Unit) { graph.mixes.pull() }
     val recent by graph.library.recent.collectAsState(initial = emptyList())
     val liked by graph.library.liked.collectAsState(initial = emptyList())
     val mixes by graph.mixes.mixes.collectAsState()
@@ -113,9 +87,10 @@ fun HomePage(onOpen: (String) -> Unit, onSettings: () -> Unit) {
         if (played.isNotEmpty()) add(songs("recently played", played.take(20)))
         if (mixes.isNotEmpty()) add(Section("made for you", mixes.map { Card(it.title, it.subtitle, it.items.firstOrNull { i -> i.thumbnailUrl != null }?.thumbnailUrl, page = "mix:" + it.id) }))
         local?.onRepeat?.takeIf { it.isNotEmpty() }?.let { add(songs("on repeat", it)) }
-        because.getOrNull(0)?.let(::add)
+        fun because(m: com.verza.data.mixes.CuratedMix) = Section("because you listened to " + (m.artist ?: m.title), m.items.map { it.toCard() })
+        because.getOrNull(0)?.let { add(because(it)) }
         if (liked.size >= 8) add(songs("from your liked songs", likedToday))
-        because.drop(1).forEach(::add)
+        because.drop(1).forEach { add(because(it)) }
         local?.forgotten?.takeIf { it.isNotEmpty() }?.let { add(songs("forgotten favourites", it)) }
     }
     Box(Modifier.fillMaxSize()) {

@@ -40,13 +40,15 @@ class Graph(val context: Context) {
 
     val settings: Settings by lazy { Settings(context) }
     val saved: com.verza.data.Saved by lazy { com.verza.data.Saved(context) }
-    // The mixes on Home: made on the phone from what you play, and from ListenBrainz when connected.
+    // The mixes on Home: made on the phone from what you play, and from ListenBrainz when connected;
+    // signed in, the same on every device (HomeSync keeps them on the account).
     private val mixSource by lazy { com.verza.data.mixes.MusicRepository(youtube) }
     val mixPrefs by lazy { com.verza.data.mixes.PreferencesRepository(context) }
     val spotifyMixes by lazy { com.verza.data.mixes.SpotifyMixes(http) }
     val listenBrainz by lazy { com.verza.data.mixes.ListenBrainzRepository(context, http, mixSource) }
     val mixes by lazy {
-        com.verza.data.mixes.MixesRepository(context, scope, db.stats(), mixSource, com.verza.data.mixes.GenreRepository(context, http), mixPrefs, listenBrainz, spotifyMixes)
+        com.verza.data.mixes.MixesRepository(context, scope, db.stats(), mixSource, com.verza.data.mixes.GenreRepository(context, http), mixPrefs, listenBrainz, spotifyMixes,
+            com.verza.data.mixes.HomeSync(youtube), account.cookie)
     }
     val discovery by lazy { com.verza.data.mixes.Discovery(mixSource, db, settings.discoveryServed) }
     /** The equaliser, bass and loudness on the player's output (bound by PlaybackService). */

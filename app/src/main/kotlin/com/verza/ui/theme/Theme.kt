@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -25,6 +26,8 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.verza.graph
+import com.verza.ui.look.Fonts
 import com.verza.ui.look.LocalLook
 import com.verza.ui.look.Look
 import kotlinx.coroutines.Dispatchers
@@ -42,22 +45,26 @@ val GroupCorner = RoundedCornerShape(22.dp)
 val LocalPalette = staticCompositionLocalOf { Palette.from(emptyList(), dark = true) }
 
 /** The current look's text styles, by the names the pages use. */
+/** The look's styles in the face chosen (Settings > Look > Font); VerzaTheme provides them. */
+val LocalTypes = staticCompositionLocalOf<com.verza.ui.look.Types?> { null }
+
 object Type {
+    private val types: com.verza.ui.look.Types @Composable @ReadOnlyComposable get() = LocalTypes.current ?: LocalLook.current.type
     /** A page's name. */
-    val Masthead: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.masthead
+    val Masthead: TextStyle @Composable @ReadOnlyComposable get() = types.masthead
     /** A heading inside a page. */
-    val Section: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.section
+    val Section: TextStyle @Composable @ReadOnlyComposable get() = types.section
     /** An album's or a song's name at the top of its page. */
-    val Title: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.title
+    val Title: TextStyle @Composable @ReadOnlyComposable get() = types.title
     /** A button's words, an emphasised row. */
-    val Headline: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.headline
-    val RowTitle: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.rowTitle
-    val RowSubtitle: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.rowSubtitle
+    val Headline: TextStyle @Composable @ReadOnlyComposable get() = types.headline
+    val RowTitle: TextStyle @Composable @ReadOnlyComposable get() = types.rowTitle
+    val RowSubtitle: TextStyle @Composable @ReadOnlyComposable get() = types.rowSubtitle
     /** Prose. */
-    val Body: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.body
-    val Small: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.small
+    val Body: TextStyle @Composable @ReadOnlyComposable get() = types.body
+    val Small: TextStyle @Composable @ReadOnlyComposable get() = types.small
     /** A tab's label. */
-    val Tab: TextStyle @Composable @ReadOnlyComposable get() = LocalLook.current.type.tab
+    val Tab: TextStyle @Composable @ReadOnlyComposable get() = types.tab
 }
 
 /** The colours in a cover, for [Palette.from]. */
@@ -87,7 +94,11 @@ fun VerzaTheme(swatches: List<Color>, look: Look, content: @Composable () -> Uni
     val target = remember(swatches, dark, look) { look.palette(swatches, dark) }
     val accent by animateColorAsState(target.accent, tween(700, easing = com.verza.ui.kit.EaseInOut), label = "accent")
     val palette = target.copy(accent = accent)
-    val t = look.type
+    // The face: the phone's own unless another is chosen. Nothing is drawn until it's known (a moment
+    // at start), so a chosen face doesn't open as the system's and jump.
+    val context = LocalContext.current
+    val face = context.graph.settings.font.flow.collectAsState(initial = null).value ?: return
+    val t = remember(face, look) { Fonts.face(face, context).let { (text, display) -> look.type.inFace(text, display) } }
     // Material components (dialogs, menus, text buttons) take their colours and type from the look.
     val scheme = (if (palette.dark) darkColorScheme() else lightColorScheme()).copy(
         primary = palette.accent, onPrimary = palette.onAccent,
@@ -108,6 +119,6 @@ fun VerzaTheme(swatches: List<Color>, look: Look, content: @Composable () -> Uni
         large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(28.dp),
     )
     MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
-        CompositionLocalProvider(LocalPalette provides palette, LocalLook provides look, content = content)
+        CompositionLocalProvider(LocalPalette provides palette, LocalLook provides look, LocalTypes provides t, content = content)
     }
 }
