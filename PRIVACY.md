@@ -11,6 +11,7 @@ Verza only contacts these services, and only for the feature you're using.
 | Service | When | What it gets |
 |---|---|---|
 | YouTube and Google | Search, browsing and playback | What you search for and the songs you open. If you sign in, your Google sign-in goes with these requests, and only to Google. |
+| Your YouTube account | Only if you sign in | Your Home's mixes, in a private playlist called Verza Home, so every device you sign in on shows the same Home. Only you can see it. |
 | LRCLIB | Lyrics | The song's title, artist and length. |
 | MusicBrainz and iTunes | Covers, tags and genres | The song's title and artist. |
 | Hugging Face | Once, if 3D covers are on | A download of the 28 MB model. Nothing is sent. |

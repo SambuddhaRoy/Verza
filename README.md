@@ -40,11 +40,11 @@ Or get it with [Obtainium](https://github.com/ImranR98/Obtainium):
 - **3D covers.** Tilt your phone in Now Playing and the cover moves in 3D. Android 13 and up.
 - **Lossless downloads.** Save songs as FLAC, as good as the original recording.
 - **Lyrics in time.** Follow along, line by line.
-- **Made for you.** Home, mixes and Discovery radio, built from what you play.
+- **Made for you.** Home, mixes and Discovery radio, built from what you play. Signed in, Home is the same on every device.
 - **Your own music.** Songs already on your phone play right alongside everything else.
 - **Flick it over.** Flick your phone toward your computer and the song moves there.
 - **Android Auto.** Your library and queue on your car's screen.
-- **And more.** An equaliser, sleep timer, skip silence, widgets, a quick-settings tile, and two themes: black and stone.
+- **And more.** An equaliser, sleep timer, skip silence, widgets, a quick-settings tile, two themes (black and stone), and any font you like.
 
 ## The source
 

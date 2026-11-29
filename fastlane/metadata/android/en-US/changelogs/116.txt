@@ -1,0 +1,4 @@
+- Your Home is the same on your phone and computer when you're signed in.
+- Verza uses your phone's own font. Pick another in Settings, or any font file.
+- Smoother, quicker motion. Swipe back to close Now Playing, and stop halfway to stay.
+- Release radar plays songs now.
