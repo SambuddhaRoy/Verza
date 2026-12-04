@@ -6,6 +6,7 @@
 <li><b>Lossless downloads.</b> Save songs as FLAC, as good as the original recording.</li>
 <li><b>Lyrics in time.</b> Follow along, line by line.</li>
 <li><b>Made for you.</b> Home, mixes and Discovery radio, built from what you play. Signed in, Home is the same on every device.</li>
+<li><b>Your year in music.</b> See your top songs, artists and genres each December, then keep its playlists and share it.</li>
 <li><b>Your own music.</b> Songs already on your phone play right alongside everything else.</li>
 <li><b>Flick it over.</b> Flick your phone toward your computer and the song moves there.</li>
 <li><b>Android Auto.</b> Your library and queue on your car's screen.</li>

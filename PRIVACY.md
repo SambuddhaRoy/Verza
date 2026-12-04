@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 28 November 2026_
+_Last updated: 4 December 2026_
 
 Verza is an independent YouTube Music player for Android. It has no servers of its own, no Verza account, no analytics, no ads and no tracking. Nothing about how you use the app is sent to the developer.
 
@@ -10,10 +10,10 @@ Verza only contacts these services, and only for the feature you're using.
 
 | Service | When | What it gets |
 |---|---|---|
-| YouTube and Google | Search, browsing and playback | What you search for and the songs you open. If you sign in, your Google sign-in goes with these requests, and only to Google. |
+| YouTube and Google | Search, browsing and playback | What you search for and the songs you open. For your year in music, the names of your top artists, to see how many people listen to them. If you sign in, your Google sign-in goes with these requests, and only to Google. |
 | Your YouTube account | Only if you sign in | Your Home's mixes, in a private playlist called Verza Home, so every device you sign in on shows the same Home. Only you can see it. |
 | LRCLIB | Lyrics | The song's title, artist and length. |
-| MusicBrainz and iTunes | Covers, tags and genres | The song's title and artist. |
+| MusicBrainz and iTunes | Covers, tags and genres, and when your top songs came out | The song's title and artist. |
 | Hugging Face | Once, if 3D covers are on | A download of the 28 MB model. Nothing is sent. |
 | GitHub | Checking for updates | A request for the latest release. |
 | Soulseek | Only if you turn on lossless downloads | Searches for songs you download, and the account Verza makes for you. |
@@ -27,6 +27,7 @@ None of these requests carry anything that identifies you, apart from your Googl
 - Your likes, playlists, play history and listening stats.
 - Your settings and your queue.
 - Your downloads, saved in `Music/Verza` as ordinary audio files.
+- Your year in music, worked out on your phone from your play history. Its picture leaves your phone only when you share it, and then only to the app you pick. To offer those apps, Verza looks at which apps on your phone can take a picture, and that stays on your phone.
 
 Verza turns off Android's app backup, so none of this goes into a cloud backup.
 
