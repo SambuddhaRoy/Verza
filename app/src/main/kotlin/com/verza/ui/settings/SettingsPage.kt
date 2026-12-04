@@ -150,6 +150,7 @@ fun SettingsPage(onBack: () -> Unit, onSignIn: () -> Unit, onEqualizer: () -> Un
                         Toggle("Ask which to keep", "When you flick music here while something's playing, choose which to keep", s.flickAsk)
                     }
                 }
+                item { Group("Your year", Modifier.padding(horizontal = 16.dp)) { com.verza.ui.year.YearSettingsRow() } }
                 item { Group("Your library", Modifier.padding(horizontal = 16.dp)) { LibraryFile() } }
                 item { Group("Listening elsewhere", Modifier.padding(horizontal = 16.dp)) { ListenBrainz(); com.verza.ui.kit.Hairline(); SpotifyFollow() } }
                 item {

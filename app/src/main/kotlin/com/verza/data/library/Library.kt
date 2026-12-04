@@ -53,6 +53,12 @@ class Library(db: LibraryDb, scope: CoroutineScope) {
         return id
     }
 
+    /** The playlist called [name], if there's one. */
+    suspend fun playlistNamed(name: String): Long? = lists.idByName(name)
+
+    /** The ids of the songs in a playlist. */
+    suspend fun songIdsIn(id: Long): Set<String> = lists.songIds(id).toSet()
+
     /** [song] at the end of the playlist, here and, once the playlist is on the account, there. */
     suspend fun addToPlaylist(playlistId: Long, song: Song) {
         if (songs.get(song.id) == null) songs.put(SongRow(song.id, song.title, song.artist, song.art, song.durationMs))

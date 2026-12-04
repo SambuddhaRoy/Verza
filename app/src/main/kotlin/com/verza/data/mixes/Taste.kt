@@ -79,20 +79,37 @@ object Taste {
         // Plays saved before the search parser kept the result-type label out of the artist.
         Regex("""^(Song|Video)\s+"""),
     )
-    private val featuring = Regex("""\s*(,|\bfeat\.?|\bft\.?|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE)
+    private val feat = Regex("""\s*(\bfeat\.?|\bft\.?|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE)
+    private val comma = Regex("""\s*,\s*""")
 
     /**
      * The primary artist, without the view counts and durations YouTube sometimes leaves in the
      * byline. Those are why Home once said "Similar to Oasis 9.4M views 4:07", and why the same band
      * could count as several artists. Only splits on commas and "feat", never "&", so Simon &
-     * Garfunkel stay one act.
+     * Garfunkel stay one act; and not on the comma of a name in [whole] (Tyler, The Creator).
      */
-    fun cleanArtist(raw: String): String {
-        var name = raw.trim()
-        artistNoise.forEach { name = name.replace(it, "") }
-        name = name.split(featuring).first().trim()
+    fun cleanArtist(raw: String, whole: Set<String> = emptySet()): String {
+        val head = bylineOf(raw)
+        val name = if (head.lowercase() in whole) head else head.split(comma).first().trim()
         return if (name.equals("Unknown artist", ignoreCase = true)) "" else name
     }
+
+    /** The byline without YouTube's noise or who's featured: "Tyler, The Creator", "Calvin Harris, Dua Lipa". */
+    fun bylineOf(raw: String): String {
+        var name = raw.trim()
+        artistNoise.forEach { name = name.replace(it, "") }
+        return name.split(feat).first().trim()
+    }
+
+    /**
+     * Names with a comma in them that are one act, not two (lowercased), for [cleanArtist]: a byline
+     * that's the whole of three songs or more is someone's name (Tyler, The Creator); two artists
+     * together rarely make three songs. The desktop's year.js, wholeNames.
+     */
+    fun wholeNames(bylines: List<Pair<String, String>>): Set<String> =
+        bylines.filter { (artist, _) -> bylineOf(artist).contains(',') }
+            .groupBy({ (artist, _) -> bylineOf(artist).lowercase() }, { (artist, title) -> com.verza.data.year.Year.norm(com.verza.data.shownTitle(title, artist)) })
+            .filterValues { it.toSet().size >= 3 }.keys
 
     // ── Genres ───────────────────────────────────────────────────────────────────────────────────
 

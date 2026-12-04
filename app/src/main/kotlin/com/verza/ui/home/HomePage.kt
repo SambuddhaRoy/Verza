@@ -100,6 +100,11 @@ fun HomePage(onOpen: (String) -> Unit, onSettings: () -> Unit) {
                 Masthead("Home", dateline = dateline()) { com.verza.ui.kit.IconCircle(androidx.compose.material.icons.Icons.Rounded.Settings, "Settings", onClick = onSettings) }
             }
             item { com.verza.ui.look.LocalLook.current.HomeHero() }
+            // Your year, in its season, until it's hidden here (ui/year).
+            item(key = "year") {
+                val context = LocalContext.current
+                com.verza.ui.year.YearHomeCard(onHidden = { android.widget.Toast.makeText(context, "Your year is still in Library and Settings", android.widget.Toast.LENGTH_SHORT).show() })
+            }
             item { UpdateLine() }
             for (section in shelves) {
                 item(key = "t" + section.title) { SectionTitle(section.title, Modifier.padding(horizontal = 20.dp)) }

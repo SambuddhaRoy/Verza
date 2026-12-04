@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ArrowCircleDown
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
@@ -93,10 +94,13 @@ fun LibraryPage(onOpen: (String) -> Unit) {
     group?.let { (title, songs) -> Section(title, onBack = { group = null }) { SongList(songs) }; return }
     val graph = LocalContext.current.graph
 
+    val yearUi = com.verza.ui.year.LocalYear.current
+    // Your year has a section of its own while there's one to show.
+    val sections = Sections + listOfNotNull(yearUi.peek?.let { Triple("year", "Your ${it.year}", Icons.Rounded.AutoAwesome) })
     when (val section = open) {
         null -> Column(Modifier.fillMaxSize()) {
             Masthead("Library")
-            for ((key, name, icon) in Sections) {
+            for ((key, name, icon) in sections) {
                 Row(
                     Modifier.fillMaxWidth().clickable { open = key }.padding(start = 20.dp)
                         .semantics(mergeDescendants = true) { role = androidx.compose.ui.semantics.Role.Button },
@@ -115,6 +119,11 @@ fun LibraryPage(onOpen: (String) -> Unit) {
             }
         }
         "on device" -> Section(nameOf(section), onBack = { open = null }) { OnDevice(onOpen) { t, _, ss -> group = t to ss } }
+        "year" -> {
+            val peek = yearUi.peek
+            if (peek == null) { open = null; return }
+            Section("Your ${peek.year}", onBack = { open = null }) { YearSection(peek) }
+        }
         "downloaded" -> {
             val songs by library.downloaded.collectAsState(initial = null)
             val phone by graph.phone.library.collectAsState()
@@ -223,6 +232,25 @@ private fun NewPlaylist(onDone: () -> Unit, onMade: (Long) -> Unit) {
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDone) { Text("Cancel") } },
     )
+}
+
+/** Your year's section: its story, and its top songs to play or keep as a playlist. */
+@Composable
+private fun YearSection(peek: com.verza.data.year.Year.Summary) {
+    val graph = LocalContext.current.graph
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val p = LocalPalette.current
+    var note by remember { mutableStateOf<String?>(null) }
+    val songs = remember(peek) { peek.topSongs.map { Song(it.id, it.title, it.artist, art = it.art) } }
+    Column {
+        com.verza.ui.year.YearCard()
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Word("Save as a playlist", p.accent, icon = Icons.Rounded.Add) { scope.launch { note = com.verza.ui.year.saveTopSongs(graph, peek) } }
+        }
+        note?.let { Text(it, style = Type.Small, color = p.inkMuted, modifier = Modifier.padding(horizontal = 20.dp)) }
+        Text("Your top songs", style = Type.Section, color = p.ink, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp))
+        SongList(songs)
+    }
 }
 
 /** Songs that play as a list from the one tapped, or all of them, in order or shuffled. */

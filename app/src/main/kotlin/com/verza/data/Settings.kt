@@ -52,6 +52,10 @@ class Settings(private val context: Context) {
     val flickAsk = bool("flick_ask", false)
     /** The last tour of what an update brought that was seen (ui/signin/Tour.kt's TOUR). */
     val tourSeen = int("tour_seen", 0)
+    /** The year whose story the first start of its season asked to see (ui/year). */
+    val yearAsked = int("year_asked", 0)
+    /** The year whose card was hidden from Home; Library and Settings still have it. */
+    val yearHidden = int("year_hidden", 0)
     /** Fade into and out of each song, in seconds; 0 is off. */
     val fadeSeconds = int("crossfade_seconds", 0)
     /** Which of Standby's faces was last on show. */

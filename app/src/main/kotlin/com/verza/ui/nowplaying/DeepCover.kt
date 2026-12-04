@@ -52,11 +52,10 @@ class CoverSpot {
  */
 @RequiresApi(33)
 @Composable
-fun DeepCover(scene: Scene, spot: CoverSpot, dark: Boolean, modifier: Modifier = Modifier) {
-    val tilt = rememberTilt()
+fun DeepCover(scene: Scene, spot: CoverSpot, dark: Boolean, modifier: Modifier = Modifier, vivid: Boolean = false, tilt: State<Offset> = rememberTilt()) {
     val shader = remember { RuntimeShader(DEEP) }
     val density = LocalDensity.current.density
-    remember(scene, dark, density) {
+    remember(scene, dark, vivid, density) {
         fun bitmap(b: android.graphics.Bitmap) = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }
         shader.setInputShader("image", bitmap(scene.image))
         // Data, not colour: sampled raw, so a wide-gamut screen's colour management can't bend the depths.
@@ -70,8 +69,9 @@ fun DeepCover(scene: Scene, spot: CoverSpot, dark: Boolean, modifier: Modifier =
         shader.setFloatUniform("extBox", Deep.EXT_X, Deep.EXT_Y, Deep.EXT_W, Deep.EXT_H)
         shader.setFloatUniform("focus", scene.focus)
         shader.setFloatUniform("band", 0.07f)
-        shader.setFloatUniform("dim", if (dark) (0.62f - 0.28f * scene.lum) * 0.85f else 0.92f)
-        shader.setFloatUniform("veil", if (dark) 0f else 0.42f + 0.16f * (1f - scene.lum))
+        // Vivid (Your year's): the colours round it kept whole, over a ground that keeps its own.
+        shader.setFloatUniform("dim", if (vivid) 1f else if (dark) (0.62f - 0.28f * scene.lum) * 0.85f else 0.92f)
+        shader.setFloatUniform("veil", if (vivid || dark) 0f else 0.42f + 0.16f * (1f - scene.lum))
         shader.setFloatUniform("flute", GroundFlutes.RIB * density, GroundFlutes.BEND, GroundFlutes.SHADE)
         shader.setFloatUniform("hole", HOLE.start, HOLE.endInclusive)
         shader.setFloatUniform("fade", FADE.start, FADE.endInclusive)

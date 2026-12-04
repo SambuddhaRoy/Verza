@@ -46,10 +46,14 @@ class Graph(val context: Context) {
     val mixPrefs by lazy { com.verza.data.mixes.PreferencesRepository(context) }
     val spotifyMixes by lazy { com.verza.data.mixes.SpotifyMixes(http) }
     val listenBrainz by lazy { com.verza.data.mixes.ListenBrainzRepository(context, http, mixSource) }
+    /** Artists' genres and songs' release years, from MusicBrainz at its one request a second, for the mixes and Your year. */
+    val genres by lazy { com.verza.data.mixes.GenreRepository(context, http) }
     val mixes by lazy {
-        com.verza.data.mixes.MixesRepository(context, scope, db.stats(), mixSource, com.verza.data.mixes.GenreRepository(context, http), mixPrefs, listenBrainz, spotifyMixes,
+        com.verza.data.mixes.MixesRepository(context, scope, db.stats(), mixSource, genres, mixPrefs, listenBrainz, spotifyMixes,
             com.verza.data.mixes.HomeSync(youtube), account.cookie)
     }
+    /** Your year in music (data/year). */
+    val year by lazy { com.verza.data.year.YearRepository(context, scope, db.stats(), genres, youtube) }
     val discovery by lazy { com.verza.data.mixes.Discovery(mixSource, db, settings.discoveryServed) }
     /** The equaliser, bass and loudness on the player's output (bound by PlaybackService). */
     val effects by lazy { com.verza.playback.AudioEffectsController() }

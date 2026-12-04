@@ -86,6 +86,42 @@ class GenreRepository(
         }
     }
 
+    /**
+     * The year a song first came out, from MusicBrainz: the earliest first release among its recordings
+     * by that artist (a live take, a reissue and a hits disc all come later). 0 when MusicBrainz doesn't
+     * know it, null when it couldn't be asked. For Your year (data/year); its cache keeps the answers.
+     */
+    suspend fun firstReleased(title: String, artist: String, thisYear: Int): Int? = lock.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                val term = { s: String -> s.replace(Regex("""[\\"]"""), " ").trim() }
+                val found = get(
+                    "https://musicbrainz.org/ws/2/recording".toHttpUrl().newBuilder()
+                        .addQueryParameter("query", "recording:\"${term(title)}\" AND artist:\"${term(artist)}\"")
+                        .addQueryParameter("fmt", "json")
+                        .addQueryParameter("limit", "25")
+                        .build()
+                        .toString(),
+                ) ?: return@withContext null
+                val want = com.verza.data.year.Year.norm(title)
+                val who = com.verza.data.year.Year.norm(artist)
+                var year = 0
+                for (r in (found["recordings"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }) {
+                    if ((r["score"]?.jsonPrimitive?.intOrNull ?: 0) < 80 || com.verza.data.year.Year.norm(r.string("title")) != want) continue
+                    val credit = (r["artist-credit"] as? JsonArray).orEmpty().mapNotNull { c ->
+                        (c as? JsonObject)?.let { it.string("name") ?: (it["artist"] as? JsonObject)?.string("name") }
+                    }.joinToString(" ")
+                    if (!com.verza.data.year.Year.norm(credit).contains(who)) continue
+                    val y = r.string("first-release-date")?.take(4)?.toIntOrNull() ?: continue
+                    if (y in 1900..thisYear && (year == 0 || y < year)) year = y
+                }
+                year
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
+
     /** One request, spaced at least [SPACING_MS] after the last. Null on any failure worth retrying. */
     private suspend fun get(url: String): JsonObject? {
         val wait = lastRequestAt + SPACING_MS - System.currentTimeMillis()

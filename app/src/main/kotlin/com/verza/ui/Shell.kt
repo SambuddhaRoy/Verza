@@ -93,6 +93,10 @@ fun Shell() {
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     // A look can be dark while the system is light, or the other way: the status bar follows the look.
     com.verza.ui.kit.BarIcons(light = p.dark)
+    // Your year (ui/year): whether there's one to show, read once as the app opens.
+    val yearUi = remember { com.verza.ui.year.YearUi() }
+    LaunchedEffect(Unit) { yearUi.peek = runCatching { context.graph.year.peek(com.verza.data.year.Year.shown()) }.getOrNull() }
+    CompositionLocalProvider(com.verza.ui.year.LocalYear provides yearUi) {
     Box(Modifier.fillMaxSize().background(p.canvas)) {
         Glassed(
             ground = p.canvas,
@@ -178,6 +182,7 @@ fun Shell() {
             LyricsPage(onClose = { lyricsOpen = false })
         }
         if (standbyOpen && now.song != null) com.verza.ui.nowplaying.Standby(onExit = { standbyOpen = false })
+        com.verza.ui.year.YearOverlay()
         // The first launch of a new install: a welcome, signing in if wanted, then downloads and the
         // phone's music; an update from before those were asked about gets just those two, once. Read
         // as null until known, so an install that has seen it all never sees it flash past.
@@ -194,5 +199,16 @@ fun Shell() {
             if (updated) com.verza.ui.signin.Tour(onDone = seen)
             else LaunchedEffect(Unit) { seen() }
         }
+        // In the year's season, its first start asks once whether to see it; later, it's on Home.
+        val yearAsked by settings.yearAsked.flow.collectAsState(initial = null)
+        val shown = com.verza.data.year.Year.shown()
+        if (onboarded == true && musicSetUp == true && route != "signin" && yearUi.peek != null && com.verza.data.year.Year.inSeason() && yearAsked != null && yearAsked != shown) {
+            com.verza.ui.year.YearAsk { see ->
+                scope.launch { settings.yearAsked.set(shown) }
+                if (see) yearUi.open = true
+                else android.widget.Toast.makeText(context, "Your year stays on Home for when you want it", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     }
 }

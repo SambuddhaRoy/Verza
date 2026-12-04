@@ -59,9 +59,14 @@ fun FlowingCover(art: String?, dark: Boolean, modifier: Modifier = Modifier, flu
     Flowing(bitmap!!, dark, modifier, fluted, ambient)
 }
 
+/** [bitmap] flowing behind fluted glass with its colours kept whole, neither dimmed nor washed: Your year's ground. */
 @RequiresApi(33)
 @Composable
-private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: Boolean, ambient: Boolean) {
+fun FlowingVivid(bitmap: Bitmap, modifier: Modifier = Modifier) = Flowing(bitmap, dark = true, modifier, fluted = true, ambient = false, vivid = true)
+
+@RequiresApi(33)
+@Composable
+private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: Boolean, ambient: Boolean, vivid: Boolean = false) {
     val shader = remember { RuntimeShader(FLUID) }
     val lum = remember(bitmap) { brightness(bitmap) }
     remember(bitmap) {
@@ -96,8 +101,8 @@ private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: B
         // Dark: dimmed a little further than it was, the colour kept, so it doesn't pull the eye. Light:
         // washed toward white about half as hard as it was (0.7 to 0.9 had nearly lost the cover), which
         // still holds black type at 4.5:1 over a dark cover.
-        shader.setFloatUniform("dim", if (dark) (0.62f - 0.28f * lum) * 0.85f else 0.92f)
-        shader.setFloatUniform("veil", if (dark) 0f else 0.42f + 0.16f * (1f - lum))
+        shader.setFloatUniform("dim", if (vivid) 1f else if (dark) (0.62f - 0.28f * lum) * 0.85f else 0.92f)
+        shader.setFloatUniform("veil", if (vivid || dark) 0f else 0.42f + 0.16f * (1f - lum))
         drawRect(brush)
     })
 }
@@ -113,7 +118,7 @@ internal object GroundFlutes {
 }
 
 /** How bright a picture is, 0 to 1. */
-private fun brightness(b: Bitmap): Float {
+internal fun brightness(b: Bitmap): Float {
     var sum = 0f; var n = 0
     val step = max(1, min(b.width, b.height) / 16)
     for (y in 0 until b.height step step) for (x in 0 until b.width step step) {
