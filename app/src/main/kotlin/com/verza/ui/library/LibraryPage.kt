@@ -1,5 +1,13 @@
 package com.verza.ui.library
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
@@ -241,25 +249,42 @@ private fun YearSection(peek: com.verza.data.year.Year.Summary) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val p = LocalPalette.current
     var note by remember { mutableStateOf<String?>(null) }
+    var sharing by remember { mutableStateOf(false) }
     val songs = remember(peek) { peek.topSongs.map { Song(it.id, it.title, it.artist, art = it.art) } }
-    Column {
-        com.verza.ui.year.YearCard()
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Word("Save as a playlist", p.accent, icon = Icons.Rounded.Add) { scope.launch { note = com.verza.ui.year.saveTopSongs(graph, peek) } }
+    val lists = remember(peek) { com.verza.ui.year.yearLists(peek) }
+    val saved = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    // One list for all of it, so the page scrolls as one: the card, the playlists, then the top songs.
+    SongList(songs) {
+        item { com.verza.ui.year.YearCard(side = 0.dp) }
+        item { Box(Modifier.padding(vertical = 6.dp)) { Word("Share your year", p.accent, icon = Icons.Rounded.Share) { sharing = true } } }
+        item { Text("Your year in playlists", style = Type.Section, color = p.ink, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) }
+        // The year's playlists: a tap plays one, the key at its end keeps it.
+        items(lists, key = { "list-" + it.key }) { l ->
+            Row(Modifier.fillMaxWidth().clickable { graph.player.play(l.asSongs()) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(l.songs.firstNotNullOfOrNull { it.art }?.let { artAt(it, 160) }, null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(p.fill))
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(l.name, style = Type.RowTitle, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${l.songs.size} songs. ${l.about}", style = Type.Small, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { scope.launch { note = com.verza.ui.year.saveList(graph, l); saved[l.key] = true } }) {
+                    Icon(if (saved[l.key] == true) Icons.Rounded.Check else Icons.Rounded.Add, if (saved[l.key] == true) "Saved" else "Save ${l.name} to your playlists", tint = p.ink)
+                }
+            }
         }
-        note?.let { Text(it, style = Type.Small, color = p.inkMuted, modifier = Modifier.padding(horizontal = 20.dp)) }
-        Text("Your top songs", style = Type.Section, color = p.ink, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp))
-        SongList(songs)
+        note?.let { n -> item { Text(n, style = Type.Small, color = p.inkMuted, modifier = Modifier.padding(vertical = 4.dp)) } }
+        item { Text("Your top songs", style = Type.Section, color = p.ink, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) }
     }
+    if (sharing) com.verza.ui.year.ShareSheet(peek.year, null, onClose = { sharing = false })
 }
 
 /** Songs that play as a list from the one tapped, or all of them, in order or shuffled. */
 @Composable
-private fun SongList(songs: List<Song>) {
+private fun SongList(songs: List<Song>, header: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null) {
     val player = LocalContext.current.graph.player
     val now by player.state.collectAsState()
     val p = LocalPalette.current
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp + LocalDockHeight.current)) {
+        header?.invoke(this)
         item {
             Column(Modifier.padding(bottom = 6.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

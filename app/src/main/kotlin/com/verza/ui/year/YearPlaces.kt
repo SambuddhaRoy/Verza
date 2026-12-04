@@ -92,19 +92,19 @@ private fun Fan(top: List<Year.SongTotal>, side: Dp) = Box(Modifier.size(side * 
     }
 }
 
-/** The year as a card: its name, a line, its covers, and the way in. Home's has a way to hide it. */
+/** The year as a card: its name, a line, its covers, and the way in. Home's has a way to hide it. [side] is the room either side. */
 @Composable
-fun YearCard(onHide: (() -> Unit)? = null) {
+fun YearCard(onHide: (() -> Unit)? = null, side: Dp = 20.dp) {
     val ui = LocalYear.current
     val peek = ui.peek ?: return
-    BoxWithConstraints(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).yearColours().clickable { ui.open = true }) {
+    BoxWithConstraints(Modifier.padding(horizontal = side, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).yearColours().clickable { ui.open = true }) {
         val wide = maxWidth > 340.dp
         Row(Modifier.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Your ${peek.year}", style = TextStyle(fontFamily = Faces.Display, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.04).em, color = Cream), maxLines = 1)
-                Text("Your year in music is here.", style = TextStyle(fontFamily = Faces.Serif, fontSize = 20.sp, lineHeight = 24.sp, color = Cream), modifier = Modifier.padding(top = 4.dp))
+                Text("Your ${peek.year}", style = TextStyle(fontFamily = Faces.Display, fontWeight = FontWeight.Black, fontSize = 36.sp, lineHeight = 36.sp, color = Cream), maxLines = 1)
+                Text("Your year in music is here.", style = TextStyle(fontFamily = Faces.Text, fontSize = 17.sp, lineHeight = 22.sp, color = Cream), modifier = Modifier.padding(top = 6.dp))
                 Box(Modifier.padding(top = 14.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(Cream).clickable { ui.open = true }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                    Text("See your year", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Field[0]))
+                    Text("See your year", style = TextStyle(fontFamily = Faces.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Field[0]))
                 }
             }
             if (wide) Fan(peek.topSongs, 54.dp)
@@ -137,7 +137,7 @@ fun YearAsk(onAnswer: (see: Boolean) -> Unit) {
         Column(Modifier.padding(24.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(28.dp)).background(p.surfaceHigh)) {
             Box(Modifier.fillMaxWidth().height(190.dp).yearColours()) {
                 Box(Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 18.dp)) { Fan(peek.topSongs, 72.dp) }
-                Text("${peek.year}", style = TextStyle(fontFamily = Faces.Display, fontSize = 76.sp, lineHeight = 72.sp, letterSpacing = (-0.05).em, color = Cream),
+                Text("${peek.year}", style = TextStyle(fontFamily = Faces.Display, fontWeight = FontWeight.Black, fontSize = 78.sp, lineHeight = 72.sp, color = Cream),
                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 16.dp))
             }
             Text("Your ${peek.year} is here", style = Type.Section, color = p.ink, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp))

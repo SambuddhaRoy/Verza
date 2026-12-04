@@ -57,6 +57,11 @@ class YearTest {
         assertEquals("late", s.daypart)
         assertEquals("Yellow", s.first!!.title)
         assertFalse(s.enough)                                         // under an hour: not enough to show
+        // The year's playlists: each month's most played, the part of the day's, the top artists' a song each in turn.
+        assertEquals(listOf("Yellow", "Clocks", "Nights"), s.lists.months.map { it.title })
+        assertEquals(listOf("Yellow", "Clocks"), s.lists.part.map { it.title })
+        assertEquals(listOf("Yellow", "Nights", "Clocks"), s.lists.artists.map { it.title })
+        assertEquals(7, s.lists.months[0].minutes)
     }
 
     @Test fun howOldTheMusicIsIsTheMedianYearByMinutesOnlyWithMostOfItDated() {

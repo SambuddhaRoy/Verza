@@ -16,6 +16,15 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
+    <!-- Your year's picture is offered to the apps that take a picture (Instagram, WhatsApp and the
+         rest), and they have to be seen to be offered. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/png" />
+        </intent>
+    </queries>
+
     <application
         android:name=".VerzaApp"
         android:allowBackup="false"
@@ -158,5 +167,15 @@
             android:name="com.verza.data.downloads.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Your year's picture, handed to the app it's shared to (ui/year/YearShare.kt). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
     </application>
 </manifest>

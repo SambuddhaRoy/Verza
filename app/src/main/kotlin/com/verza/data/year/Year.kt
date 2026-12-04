@@ -50,7 +50,15 @@ object Year {
         val daypart: String,
         val daypartShare: Double,
         val enough: Boolean,
+        /** The year's playlists besides its top songs. */
+        val lists: Lists = Lists(emptyList(), emptyList(), emptyList()),
     )
+
+    /**
+     * Each month's three most played (each song once, in the first month it led), what played most in
+     * the year's part of the day, and the five top artists' most played, a song from each in turn.
+     */
+    data class Lists(val months: List<SongTotal>, val part: List<SongTotal>, val artists: List<SongTotal>)
 
     data class Genres(val genre: String, val subGenre: String, val top: List<Pair<String, Double>>)
     data class Era(val year: Int, val age: Int, val decades: List<Pair<Int, Double>>, val oldest: Int)
@@ -76,11 +84,15 @@ object Year {
     fun baseTitle(t: String): String = t.replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").replace(Regex("""\s+-\s+.*$"""), "").trim().ifEmpty { t }
 
     private fun daypartOf(h: Int) = when (h) { in 5..11 -> "morning"; in 12..16 -> "afternoon"; in 17..21 -> "evening"; else -> "late" }
+    private val PARTS = listOf("morning", "afternoon", "evening", "late")
     private fun minutes(ms: Long) = (ms / 60_000.0).roundToInt()
 
     /** Year [year] from every listen there is. */
     fun summarize(plays: List<PlayWithSong>, year: Int, zone: ZoneId = ZoneId.systemDefault()): Summary {
-        class SongAcc(val id: String, val title: String, val artist: String, var art: String?) { var plays = 0; var ms = 0L }
+        class SongAcc(val id: String, val title: String, val artist: String, var art: String?) {
+            var plays = 0; var ms = 0L
+            val month = LongArray(12); val part = LongArray(4)
+        }
         class ArtistAcc(val name: String) { var plays = 0; var ms = 0L; val songs = HashSet<String>() }
         val songs = LinkedHashMap<String, SongAcc>()
         val artists = LinkedHashMap<String, ArtistAcc>()
@@ -105,15 +117,18 @@ object Year {
             val key = norm(title) + "\u0000" + norm(artist)
             val s = songs.getOrPut(key) { SongAcc(p.songId, title, p.artist, p.thumbnailUrl) }
             s.plays += play; s.ms += p.listenedMs
+            s.month[at.monthValue - 1] += p.listenedMs; s.part[PARTS.indexOf(daypartOf(at.hour))] += p.listenedMs
             if (s.art == null) s.art = p.thumbnailUrl
             if (artist.isNotEmpty()) {
                 val a = artists.getOrPut(artist.lowercase()) { ArtistAcc(artist) }
                 a.plays += play; a.ms += p.listenedMs; a.songs += key
             }
         }
-        val topSongs = songs.values.sortedWith(compareByDescending<SongAcc> { it.plays }.thenByDescending { it.ms }).take(50)
-            .map { SongTotal(it.id, it.title, it.artist, it.art, it.plays, minutes(it.ms)) }
-        val topArtists = artists.values.sortedWith(compareByDescending<ArtistAcc> { it.ms }.thenByDescending { it.plays }).take(10).map { a ->
+        val ranking = compareByDescending<SongAcc> { it.plays }.thenByDescending { it.ms }
+        fun asTotal(it: SongAcc) = SongTotal(it.id, it.title, it.artist, it.art, it.plays, minutes(it.ms))
+        val topSongs = songs.values.sortedWith(ranking).take(50).map(::asTotal)
+        val ranked = artists.values.sortedWith(compareByDescending<ArtistAcc> { it.ms }.thenByDescending { it.plays })
+        val topArtists = ranked.take(10).map { a ->
             // Their picture until a better one is found: the cover of their most-played song.
             val best = topSongs.firstOrNull { Taste.cleanArtist(it.artist, whole).equals(a.name, ignoreCase = true) }
             ArtistTotal(a.name, minutes(a.ms), a.plays, a.songs.size, best?.art)
@@ -128,6 +143,14 @@ object Year {
         hours.forEachIndexed { h, ms -> parts[daypartOf(h)] = parts.getValue(daypartOf(h)) + ms }
         var part = "evening"
         for ((k, v) in parts) if (v > parts.getValue(part)) part = k
+        // The year's playlists: the desktop's lists, the same way.
+        val all = songs.values.toList()
+        val byMonth = LinkedHashSet<SongAcc>()
+        for (m in 0 until 12) all.filter { it.month[m] > 0 }.sortedWith(compareByDescending<SongAcc> { it.month[m] }.then(ranking)).take(3).forEach { byMonth += it }
+        val pi = PARTS.indexOf(part)
+        val inPart = all.filter { it.part[pi] > 0 }.sortedWith(compareByDescending<SongAcc> { it.part[pi] }.then(ranking)).take(30)
+        val theirs = ranked.take(5).map { a -> a.songs.mapNotNull { songs[it] }.sortedWith(ranking).take(5) }
+        val byArtist = (0 until 5).flatMap { r -> theirs.mapNotNull { it.getOrNull(r) } }
         return Summary(
             year = year,
             minutes = minutes(total),
@@ -144,6 +167,7 @@ object Year {
             daypart = part,
             daypartShare = if (total > 0) parts.getValue(part).toDouble() / total else 0.0,
             enough = total >= 3_600_000L && count >= 15 && artists.size >= 3,
+            lists = Lists(byMonth.map(::asTotal), inPart.map(::asTotal), byArtist.map(::asTotal)),
         )
     }
 

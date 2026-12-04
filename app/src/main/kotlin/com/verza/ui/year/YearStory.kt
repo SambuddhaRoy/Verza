@@ -36,6 +36,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,7 +78,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,7 +96,6 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.verza.R
-import com.verza.data.Song
 import com.verza.data.artAt
 import com.verza.data.deep.Deep
 import com.verza.data.deep.Scene
@@ -124,10 +126,10 @@ import kotlin.math.sin
  * held, it waits. Back closes it.
  */
 
-/** The story's two faces: Unbounded, wide and heavy, for what it counts; Instrument Serif's italic for what it says. */
+/** The story's two faces, Collletttivo's, under the OFL: Sprat's condensed black for what it counts and names, Apfel Grotezk for what it says. */
 internal object Faces {
-    val Display = FontFamily(Font(R.font.unbounded_extrabold, FontWeight.ExtraBold))
-    val Serif = FontFamily(Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic))
+    val Display = FontFamily(Font(R.font.sprat_condensed_black, FontWeight.Black))
+    val Text = FontFamily(Font(R.font.apfel_grotezk, FontWeight.Normal), Font(R.font.apfel_grotezk_fett, FontWeight.Bold))
 }
 
 /** A slide's colours: a field and three pools of colour, its words', and an accent. The desktop's YC. */
@@ -149,9 +151,10 @@ internal val YC = mapOf(
     "explored" to c(0xFF073B4C, 0xFF06B38A, 0xFF118AB2, 0xFF0B6E4F, ink = 0xFFF0FFF9, accent = 0xFFFFD166),
     "type" to c(0xFFB8F400, 0xFF00F5D4, 0xFFFEE440, 0xFF9EF01A, ink = 0xFF10002B, accent = 0xFF5A189A),
     "summary" to c(0xFF10002B, 0xFF5A189A, 0xFFC77DFF, 0xFFFF4D6D, ink = 0xFFFFFFFF, accent = 0xFFFFE14D),
+    "lists" to c(0xFF06142E, 0xFFFF3D7F, 0xFF2F6BFF, 0xFF00B39F, ink = 0xFFFFFFFF, accent = 0xFFFFE14D),
 )
 
-private val TYPES = mapOf<String, Pair<String, (Year.Story) -> String>>(
+internal val TYPES = mapOf<String, Pair<String, (Year.Story) -> String>>(
     "devotee" to ("The Devotee" to { s -> "One artist ran through your whole year: ${s.sum.topArtists.first().name}." }),
     "replayer" to ("The Replayer" to { s -> "When you love a song, you play it again and again. ${s.sum.topSongs.first().title} got ${s.sum.topSongs.first().plays} plays." }),
     "explorer" to ("The Explorer" to { s -> "You're always after something new. You played ${num(s.sum.artistsCount)} artists this year." }),
@@ -177,13 +180,13 @@ private class Pic(val url: String?, val round: Boolean = false)
 /** What a slide's words draw with. */
 private class SlideScope(val ink: Color, val accent: Color, val still: Boolean) {
     private val shade = if (ink.luminance() > 0.5f) Shadow(Color.Black.copy(alpha = 0.28f), Offset(0f, 4f), 28f) else null
-    val eyebrow = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = ink.copy(alpha = 0.86f), shadow = shade)
-    val big = TextStyle(fontFamily = Faces.Display, fontSize = 82.sp, lineHeight = 80.sp, letterSpacing = (-0.045).em, color = ink, shadow = shade)
-    val title = TextStyle(fontFamily = Faces.Display, fontSize = 40.sp, lineHeight = 42.sp, letterSpacing = (-0.035).em, color = ink, shadow = shade)
-    val unit = TextStyle(fontFamily = Faces.Display, fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.02).em, color = ink, shadow = shade)
-    val lead = TextStyle(fontFamily = Faces.Serif, fontSize = 28.sp, lineHeight = 32.sp, color = ink, shadow = shade)
-    val note = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.92f), shadow = shade)
-    val row = TextStyle(fontFamily = Faces.Display, fontSize = 18.sp, lineHeight = 22.sp, letterSpacing = (-0.02).em, color = ink, shadow = shade)
+    val eyebrow = TextStyle(fontFamily = Faces.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = ink.copy(alpha = 0.88f), shadow = shade)
+    val big = TextStyle(fontFamily = Faces.Display, fontWeight = FontWeight.Black, fontSize = 104.sp, lineHeight = 92.sp, letterSpacing = (-0.01).em, color = ink, shadow = shade)
+    val title = TextStyle(fontFamily = Faces.Display, fontWeight = FontWeight.Black, fontSize = 50.sp, lineHeight = 50.sp, color = ink, shadow = shade)
+    val unit = TextStyle(fontFamily = Faces.Display, fontWeight = FontWeight.Black, fontSize = 32.sp, lineHeight = 34.sp, color = ink, shadow = shade)
+    val lead = TextStyle(fontFamily = Faces.Text, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.01).em, color = ink, shadow = shade)
+    val note = TextStyle(fontFamily = Faces.Text, fontSize = 16.sp, lineHeight = 22.sp, color = ink.copy(alpha = 0.94f), shadow = shade)
+    val row = TextStyle(fontFamily = Faces.Display, fontWeight = FontWeight.Black, fontSize = 22.sp, lineHeight = 26.sp, color = ink, shadow = shade)
 }
 
 /** Words that rise in, one after another, on a spring; at once with animations off. */
@@ -248,7 +251,7 @@ private fun SlideScope.Top(rows: List<Triple<String?, String, String>>, subs: Li
 }
 
 /** The year's slides, from its numbers. Each says what it needs; one without it is left out. */
-private fun slidesOf(s: Year.Story, onSave: () -> Unit, onPlay: () -> Unit, onAgain: () -> Unit): List<Slide> = buildList {
+private fun slidesOf(s: Year.Story, saved: Map<String, Boolean>, onShare: () -> Unit, onPlayList: (YearList) -> Unit, onSaveList: (YearList) -> Unit, onAgain: () -> Unit): List<Slide> = buildList {
     val d = s.sum
     val a = d.topArtists.firstOrNull()
     val top = d.topSongs.firstOrNull()
@@ -327,7 +330,7 @@ private fun slidesOf(s: Year.Story, onSave: () -> Unit, onPlay: () -> Unit, onAg
         Line(1, type.first, title)
         Line(2, type.second(s), lead, Modifier.padding(top = 12.dp))
     })
-    add(Slide("summary", ms = 0) {
+    add(Slide("summary", ms = 12_000) {
         Line(0, "Your ${d.year} in music", eyebrow, Modifier.padding(bottom = 14.dp))
         Rise(1) {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -350,20 +353,61 @@ private fun slidesOf(s: Year.Story, onSave: () -> Unit, onPlay: () -> Unit, onAg
                 }
             }
         }
-        Rise(3) {
-            Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill("Save your top songs", solid = true, onClick = onSave)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Pill("Play them", onClick = onPlay); Pill("Watch again", onClick = onAgain) }
+        Rise(3) { Box(Modifier.padding(top = 26.dp)) { Pill("Share your year", solid = true, icon = Icons.Rounded.Share, onClick = onShare) } }
+    })
+    // Last, the year to keep playing: its playlists, and the way to share it.
+    val lists = yearLists(d)
+    add(Slide("lists", ms = 0) {
+        Line(0, "Your ${d.year} in playlists", eyebrow, Modifier.padding(bottom = 8.dp))
+        Line(1, "Keep your year playing", title.copy(fontSize = 40.sp, lineHeight = 42.sp))
+        Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            lists.forEachIndexed { i, l -> Rise(2 + i) { ListCard(l, saved[l.key] == true, { onPlayList(l) }, { onSaveList(l) }) } }
+        }
+        Rise(2 + lists.size) {
+            Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pill("Share your year", solid = true, icon = Icons.Rounded.Share, onClick = onShare)
+                Pill("Watch again", onClick = onAgain)
             }
         }
     })
 }
 
+/** A playlist as a card: four of its covers, its name, and keys to play it and to keep it. */
 @Composable
-private fun SlideScope.Pill(text: String, solid: Boolean = false, onClick: () -> Unit) =
-    Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (solid) ink else ink.copy(alpha = 0.16f)).clickable(onClick = onClick).padding(horizontal = 22.dp),
-        contentAlignment = Alignment.Center) {
-        Text(text, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (solid) Color(0xFF10002B) else ink))
+private fun SlideScope.ListCard(l: YearList, saved: Boolean, onPlay: () -> Unit, onSave: () -> Unit) {
+    val covers = l.songs.mapNotNull { it.art }.distinct().take(4).let { if (it.size < 4) it.take(1) else it }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ink.copy(alpha = 0.12f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)).background(ink.copy(alpha = 0.14f))) {
+            if (covers.size == 1) AsyncImage(artAt(covers[0], 160), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Column {
+                for (r in 0..1) Row(Modifier.weight(1f)) {
+                    for (k in 0..1) AsyncImage(artAt(covers[r * 2 + k], 96), null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(l.name, style = row.copy(fontSize = 19.sp, lineHeight = 21.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${l.songs.size} songs. ${l.about}", style = note.copy(fontSize = 13.sp, lineHeight = 17.sp, color = ink.copy(alpha = 0.86f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        ListKey(Icons.Rounded.PlayArrow, "Play ${l.name}", solid = true, onClick = onPlay)
+        Spacer(Modifier.width(6.dp))
+        ListKey(if (saved) Icons.Rounded.Check else Icons.Rounded.Add, if (saved) "Saved" else "Save ${l.name} to your playlists", solid = false, onClick = onSave)
+    }
+}
+
+@Composable
+private fun SlideScope.ListKey(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, solid: Boolean, onClick: () -> Unit) =
+    Box(Modifier.size(44.dp).clip(CircleShape).background(if (solid) ink else ink.copy(alpha = 0.16f)).clickable(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = if (solid) Color(0xFF10002B) else ink, modifier = Modifier.size(22.dp))
+    }
+
+@Composable
+private fun SlideScope.Pill(text: String, solid: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) =
+    Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (solid) ink else ink.copy(alpha = 0.16f)).clickable(onClick = onClick).padding(horizontal = 22.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        val color = if (solid) Color(0xFF10002B) else ink
+        if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+        Text(text, style = TextStyle(fontFamily = Faces.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color))
     }
 
 /** The hours of the day as bars, the year's part of the day in the accent. */
@@ -484,12 +528,15 @@ fun YearStory(onClose: () -> Unit) {
     }
     Music(story?.sum?.topSongs?.firstOrNull() ?: peek?.topSongs?.firstOrNull(), sound, closing)
 
-    val saved = remember { mutableStateOf<String?>(null) }
+    val savedNote = remember { mutableStateOf<String?>(null) }
+    val saved = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    var sharing by remember { mutableStateOf(false) }
     val slides = remember(story) {
         story?.let { s ->
-            slidesOf(s,
-                onSave = { scope.launch { saved.value = saveTopSongs(graph, s.sum) } },
-                onPlay = { handedOver.value = true; graph.player.play(s.sum.topSongs.map { Song(it.id, it.title, it.artist, art = it.art) }); close() },
+            slidesOf(s, saved,
+                onShare = { sharing = true },
+                onPlayList = { l -> handedOver.value = true; graph.player.play(l.asSongs()); close() },
+                onSaveList = { l -> scope.launch { savedNote.value = saveList(graph, l); saved[l.key] = true } },
                 onAgain = { index = 0 })
         } ?: listOf(Slide("intro", ms = 0) {
             Line(0, "Your $year", big)
@@ -503,9 +550,9 @@ fun YearStory(onClose: () -> Unit) {
     // Each slide's time, as the bar fills: paused, it waits where it is.
     val progress = remember { Animatable(0f) }
     var progressFor by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(at, slides, paused) {
+    LaunchedEffect(at, slides, paused, sharing) {
         if (progressFor != at) { progress.snapTo(0f); progressFor = at }
-        if (slide.ms <= 0 || paused) return@LaunchedEffect
+        if (slide.ms <= 0 || paused || sharing) return@LaunchedEffect
         progress.animateTo(1f, tween(((1f - progress.value) * slide.ms).roundToInt().coerceAtLeast(1), easing = LinearEasing))
         if (at + 1 < slides.size) index = at + 1
     }
@@ -566,7 +613,7 @@ fun YearStory(onClose: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Verza", style = TextStyle(fontFamily = Faces.Display, fontSize = 15.sp, color = ink), modifier = Modifier.weight(1f))
+                Text("VERZA", style = TextStyle(fontFamily = Faces.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.22.em, color = ink), modifier = Modifier.weight(1f))
                 Key(if (sound) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, if (sound) "Sound off" else "Sound on", ink) { sound = !sound }
                 Key(Icons.Rounded.Close, "Close", ink) { close() }
             }
@@ -585,12 +632,13 @@ fun YearStory(onClose: () -> Unit) {
                             }
                         }
                         slide.content(scopeOf)
-                        saved.value?.takeIf { slide.key == "summary" }?.let { Text(it, style = scopeOf.note, modifier = Modifier.padding(top = 12.dp)) }
+                        savedNote.value?.takeIf { slide.key == "lists" }?.let { Text(it, style = scopeOf.note, modifier = Modifier.padding(top = 12.dp)) }
                     }
                 }
             }
         }
     }
+    if (sharing) ShareSheet(year, story, onClose = { sharing = false })
 }
 
 @Composable
@@ -617,15 +665,4 @@ private fun rememberDrift(still: Boolean): State<Offset> {
             Offset((tilt.value.x * 0.7f + d.x).coerceIn(-1f, 1f), (tilt.value.y * 0.7f + d.y).coerceIn(-1f, 1f))
         }
     }
-}
-
-/** The year's top songs as a playlist ("Your top songs 2026"); saved again, the same one is brought up to date. */
-internal suspend fun saveTopSongs(graph: com.verza.Graph, sum: Year.Summary): String {
-    val name = "Your top songs ${sum.year}"
-    val library = graph.library
-    val id = library.playlistNamed(name) ?: library.createPlaylist(name)
-    val have = library.songIdsIn(id)
-    for (t in sum.topSongs) if (t.id !in have) library.addToPlaylist(id, Song(t.id, t.title, t.artist, art = t.art))
-    runCatching { graph.sync.flush() }
-    return "Saved to your playlists as $name"
 }
