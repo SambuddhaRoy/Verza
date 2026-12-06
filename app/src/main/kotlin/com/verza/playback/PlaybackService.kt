@@ -18,7 +18,10 @@ import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -49,14 +52,28 @@ import java.util.concurrent.Executors
 /**
  * The player, living in the service so it plays on with no screen open. It also records what
  * plays: Recent, the listening time Your Sound counts, and the queue to reopen with.
+ *
+ * Two players, two decks: the session has one, and the other takes the next song when one song is mixed
+ * or faded into the next (Mixer), the session moving over to it as it starts. Only the session's deck's
+ * events count; the other is the mixer's.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
 
-    private lateinit var player: ExoPlayer
+    private lateinit var decks: Array<ExoPlayer>
+    private lateinit var sinks: Array<DeckSink>
+    private var activeDeck = 0
+    /** The deck the session has: the one playing, as far as anyone outside the mixer knows. */
+    private val player: ExoPlayer get() = decks[activeDeck]
     private lateinit var session: MediaLibrarySession
     private lateinit var resolver: Resolver
+    private lateinit var mixSongs: MixSongs
+    private lateinit var mixer: Mixer
+    private val attributes = AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).setUsage(C.USAGE_MEDIA).build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var mixDj = false
+    private var noSilence = false
+    private var fadeSeconds = 0
 
     // How long the current song has actually played, for Your Sound.
     private var listening: String? = null
@@ -68,29 +85,61 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val graph = graph
         resolver = Resolver(graph)
+        mixSongs = MixSongs(this, graph.http) { id, hint -> resolver.where(id, hint) }
+        resolver.local = mixSongs::file
         val upstream = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(graph.http))
-        player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(ResolvingDataSource.Factory(upstream, resolver)))
-            .setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).setUsage(C.USAGE_MEDIA).build(), true)
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-        player.addListener(Events())
+        // One audio session for both decks, so the equaliser is on whichever is playing.
+        val audioSession = Util.generateAudioSessionIdV21(this)
+        val made = arrayOfNulls<DeckSink>(2)
+        decks = Array(2) { i ->
+            val renderers = object : DefaultRenderersFactory(this) {
+                override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
+                    super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let { DeckSink(it).also { s -> made[i] = s } }
+            }
+            ExoPlayer.Builder(this, renderers)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(ResolvingDataSource.Factory(upstream, resolver)))
+                .setAudioAttributes(attributes, i == 0)
+                .setHandleAudioBecomingNoisy(i == 0)
+                .build()
+                .also { it.audioSessionId = audioSession; it.addListener(Events(i)) }
+        }
+        sinks = Array(2) { made[it]!! }
 
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notification) })
         val open = PendingIntent.getActivity(this, 0, android.content.Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        session = MediaLibrarySession.Builder(this, player, Callback())
+        session = MediaLibrarySession.Builder(this, decks[0], Callback())
             .setSessionActivity(open)
             // Covers for the notification and lock screen through the app's own client.
             .setBitmapLoader(DataSourceBitmapLoader(MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()), OkHttpDataSource.Factory(graph.http)))
             .build()
 
-        scope.launch { graph.settings.skipSilence.flow.collect { player.skipSilenceEnabled = it } }
         scope.launch { graph.sourceList.collect { resolver.forgetSources() } }
-        scope.launch { fade() }
+        scope.launch { sleepFade() }
+        // The listener's sound, on the decks' audio session.
+        graph.effects.bind(audioSession)
+        // One song into the next: the settings as they change, and the mixer's own loop.
+        // How long a deck takes to be heard once told to play, as last learnt: read in the background (a
+        // blocking read here would hold up the service starting, and with it the first frame).
+        val leads = doubleArrayOf(0.05, 0.07)
+        scope.launch { leads[0] = graph.settings.mixLeadMs.get() / 1000.0; leads[1] = graph.settings.mixLeadStretchedMs.get() / 1000.0 }
+        mixer = Mixer(
+            scope, decks, sinks, mixSongs,
+            active = { activeDeck }, swap = ::swapTo,
+            dj = { mixDj }, noSilence = { noSilence }, fadeSeconds = { fadeSeconds }, endPause = ::endOfSong,
+            leads = leads,
+            learnt = { l -> scope.launch { graph.settings.mixLeadMs.set((l[0] * 1000).toInt()); graph.settings.mixLeadStretchedMs.set((l[1] * 1000).toInt()) } },
+        )
+        scope.launch { graph.settings.mixDj.flow.collect { mixDj = it; if (!it && !noSilence) mixer.cancel("turned off") else mixer.warm() } }
+        scope.launch { graph.settings.skipSilence.flow.collect { noSilence = it; if (!it && !mixDj) mixer.cancel("turned off") else mixer.warm() } }
+        scope.launch { graph.settings.fadeSeconds.flow.collect { fadeSeconds = it } }
+        mixer.start()
         // A timer for the end of the song: the player pauses there itself.
-        scope.launch { graph.player.sleep.collect { player.pauseAtEndOfMediaItems = it != null && it.atMs == null } }
-        // The listener's sound, on whatever audio session the player has now.
-        graph.effects.bind(player.audioSessionId)
+        scope.launch {
+            graph.player.sleep.collect {
+                if (endOfSong()) mixer.cancel("the sleep timer stops at the end of this song")
+                if (!mixer.busy) player.pauseAtEndOfMediaItems = endOfSong()
+            }
+        }
         scope.launch {
             val s = graph.settings
             kotlinx.coroutines.flow.combine(s.eqOn.flow, s.eqBands.flow, s.bass.flow, s.loudness.flow) { on, bands, bass, loud -> EqConfig(on, bands, bass, loud) }
@@ -99,8 +148,74 @@ class PlaybackService : MediaLibraryService() {
         scope.launch { while (true) { delay(20_000); saveQueue() } }
     }
 
-    private inner class Events : Player.Listener {
+    private fun endOfSong() = graph.player.sleep.value.let { it != null && it.atMs == null }
+
+    /**
+     * The session moves to the other deck, the next song already playing on it: it takes over audio
+     * focus, headphones coming out, the sleep timer and the volume, and counts as the song changing.
+     */
+    private fun swapTo(i: Int) {
+        val from = decks[activeDeck]; val to = decks[i]
+        from.setAudioAttributes(attributes, false)
+        from.setHandleAudioBecomingNoisy(false)
+        activeDeck = i
+        to.setAudioAttributes(attributes, true)
+        to.setHandleAudioBecomingNoisy(true)
+        to.pauseAtEndOfMediaItems = endOfSong()
+        to.volume = from.volume
+        session.player = to
+        transitioned(to.currentMediaItem)
+        widgets()
+    }
+
+    private inner class Events(private val deck: Int) : Player.Listener {
+        private val mine get() = deck == activeDeck
+
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            if (!mine) return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) mixer.cancel("another song chosen")
+            transitioned(item)
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (mine && reason == Player.DISCONTINUITY_REASON_SEEK) mixer.cancel("a seek")
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (mine && events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED)) widgets()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!mine) return
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) graph.player.sleep.value = null
+            if (!playWhenReady) mixer.cancel("paused")
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!mine) return
+            if (isPlaying) { playingSince = SystemClock.elapsedRealtime(); failuresInARow = 0 } else countListen()
+        }
+
+        // A new queue, or shuffle turned on, changes which songs come next.
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) { if (mine) lookAhead() }
+        override fun onShuffleModeEnabledChanged(enabled: Boolean) { if (mine) lookAhead() }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (!mine) { mixer.cancel("the next song failed: " + error.errorCodeName); return }
+            mixer.cancel("an error")
+            val id = player.currentMediaItem?.mediaId ?: return
+            // A source's file that won't play: the same song from YouTube, from the same spot.
+            if (resolver.failed(id)) { player.prepare(); return }
+            // Offline, a failure pauses: skipping would walk the whole queue away while there's no
+            // network, and whatever loaded when it came back would start by itself.
+            if (!online()) return
+            Toast.makeText(this@PlaybackService, "Couldn't play this song", Toast.LENGTH_SHORT).show()
+            if (++failuresInARow < 3 && player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
+        }
+    }
+
+    /** A new song on the session's deck: what was heard of the last one, Recent, and what comes next. */
+    private fun transitioned(item: MediaItem?) {
             countListen()
             listening = item?.mediaId
             item?.let {
@@ -119,36 +234,6 @@ class PlaybackService : MediaLibraryService() {
             }
             lookAhead()
             saveQueue()
-        }
-
-        override fun onEvents(player: Player, events: Player.Events) {
-            if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED)) widgets()
-        }
-
-        override fun onAudioSessionIdChanged(audioSessionId: Int) = graph.effects.bind(audioSessionId)
-
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) graph.player.sleep.value = null
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) { playingSince = SystemClock.elapsedRealtime(); failuresInARow = 0 } else countListen()
-        }
-
-        // A new queue, or shuffle turned on, changes which songs come next.
-        override fun onTimelineChanged(timeline: Timeline, reason: Int) = lookAhead()
-        override fun onShuffleModeEnabledChanged(enabled: Boolean) = lookAhead()
-
-        override fun onPlayerError(error: PlaybackException) {
-            val id = player.currentMediaItem?.mediaId ?: return
-            // A source's file that won't play: the same song from YouTube, from the same spot.
-            if (resolver.failed(id)) { player.prepare(); return }
-            // Offline, a failure pauses: skipping would walk the whole queue away while there's no
-            // network, and whatever loaded when it came back would start by itself.
-            if (!online()) return
-            Toast.makeText(this@PlaybackService, "Couldn't play this song", Toast.LENGTH_SHORT).show()
-            if (++failuresInARow < 3 && player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
-        }
     }
 
     /** Adds the time the current song has played since it last started. */
@@ -177,6 +262,7 @@ class PlaybackService : MediaLibraryService() {
             player.getMediaItemAt(index).localConfiguration?.uri?.let(next::add) ?: break
         }
         resolver.lookAhead(next)
+        mixer.warm()
     }
 
     /** The home-screen widgets show what plays; they can't watch the player themselves. */
@@ -193,28 +279,14 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * The one hand on the volume. Fades into and out of each song, over the listener's setting: not
-     * an overlap of the two songs, which would need a second player behind the session, but it takes
-     * the hard cut away. Fading in is capped at two seconds: a twelve-second ramp at the start of a
-     * song is a fault. And the sleep timer, falling to silence and pausing.
+     * The sleep timer, falling to silence and pausing. (Fading from one song into the next is the
+     * mixer's now, a real overlap of the two on the decks.)
      */
-    private suspend fun fade() {
-        var window = 0L
-        scope.launch { graph.settings.fadeSeconds.flow.collect { window = it * 1000L } }
-        var current: String? = null
-        var enteredAt = 0L
+    private suspend fun sleepFade() {
         while (true) {
             delay(120)
             val now = SystemClock.elapsedRealtime()
-            val id = player.currentMediaItem?.mediaId
-            if (id != current) { current = id; enteredAt = now }
             var gain = 1f
-            if (window > 0 && id != null && player.isPlaying) {
-                val rampIn = minOf(window, 2_000L)
-                val inGain = if (now - enteredAt >= rampIn) 1f else (now - enteredAt).toFloat() / rampIn
-                val left = if (player.duration > 0) player.duration - player.currentPosition else Long.MAX_VALUE
-                gain = minOf(inGain, if (left >= window) 1f else left.toFloat() / window)
-            }
             val sleep = graph.player.sleep.value
             if (sleep?.atMs != null) {
                 val left = sleep.atMs - now
@@ -222,7 +294,7 @@ class PlaybackService : MediaLibraryService() {
                 else gain = minOf(gain, left.toFloat() / sleep.fadeMs)
             }
             gain = gain.coerceIn(0f, 1f)
-            if (player.volume != gain) player.volume = gain
+            for (d in decks) if (d.volume != gain) d.volume = gain
         }
     }
 
@@ -236,10 +308,12 @@ class PlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         saveQueue()
         scope.cancel()
+        mixer.stopLoop()
+        mixSongs.close()
         resolver.close()
         graph.effects.bind(0)
         session.release()
-        player.release()
+        decks.forEach { it.release() }
         super.onDestroy()
     }
 

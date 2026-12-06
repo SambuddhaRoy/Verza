@@ -46,6 +46,9 @@ class Resolver(private val graph: Graph) : ResolvingDataSource.Resolver {
     private val deadUrls = ConcurrentHashMap.newKeySet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** A song's file fetched whole for mixing (MixSongs), played in place of the network. */
+    var local: (String) -> String? = { null }
+
     override fun resolveDataSpec(spec: DataSpec): DataSpec {
         val raw = spec.uri.toString()
         // Files on the phone and downloads named by path open as they are.
@@ -53,6 +56,7 @@ class Resolver(private val graph: Graph) : ResolvingDataSource.Resolver {
         val id = raw.removePrefix(SCHEME).substringBefore('?')
         try {
             runBlocking { graph.phone.copyOf(song(id, spec.uri)) }?.let { return spec.withUri(Uri.parse(it)) }
+            local(id)?.let { return spec.withUri(Uri.fromFile(java.io.File(it))) }
             usable(id)?.let { return spec.withUri(Uri.parse(it.url)) }
             val hit = runBlocking { lookup(id, spec.uri).await() } ?: throw IOException("Nothing to play for $id")
             return spec.withUri(Uri.parse(hit.url))
@@ -62,6 +66,19 @@ class Resolver(private val graph: Graph) : ResolvingDataSource.Resolver {
             if (cancelled(t)) { Thread.currentThread().interrupt(); throw InterruptedIOException("skipped") }
             throw t as? IOException ?: IOException(t)
         }
+    }
+
+    /**
+     * Where the player would play the song at [hint] from, the same answer it gets: a file on the phone,
+     * one fetched for mixing, or a URL (looked up now if need be). Null for nothing to play.
+     */
+    suspend fun where(id: String, hint: Uri): String? {
+        val raw = hint.toString()
+        if (!raw.startsWith(SCHEME)) return raw
+        graph.phone.copyOf(song(id, hint))?.let { return it }
+        local(id)?.let { return it }
+        usable(id)?.let { return it.url }
+        return lookup(id, hint).await()?.url
     }
 
     /** Looks up the songs at these URIs ahead of time; a skip onto one then finds it done. */

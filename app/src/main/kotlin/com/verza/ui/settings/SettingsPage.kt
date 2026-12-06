@@ -102,7 +102,9 @@ fun SettingsPage(onBack: () -> Unit, onSignIn: () -> Unit, onEqualizer: () -> Un
                             scope.launch { s.fadeSeconds.set(it) }
                         }
                         Hairline()
-                        Toggle("Skip silence", "Skip the quiet parts in a song", s.skipSilence)
+                        Toggle("No silence between songs", "Go straight from the end of one song into the start of the next", s.skipSilence)
+                        Hairline()
+                        Toggle("Mix like a DJ", "Mix one song into the next on the beat, with a DJ's echoes, rolls and cuts", s.mixDj)
                         Hairline()
                         if (android.os.Build.VERSION.SDK_INT >= 33) { DeepCovers(); Hairline() }
                         Row(Modifier.fillMaxWidth().clickable(onClick = onEqualizer).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

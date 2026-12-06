@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.verza.data.sources.Source
 import com.verza.data.youtube.Quality
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
@@ -24,7 +25,10 @@ private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
 /** One setting: read as a flow, read once, or written. */
 open class Setting<T>(private val context: Context, private val key: Preferences.Key<T>, private val default: T) {
-    val flow: Flow<T> = context.store.data.map { it[key] ?: default }
+    // DataStore hands every reader all the settings whenever any one is written (the queue is, every
+    // twenty seconds): only a change of this one counts. Without it the mixer took each repeat of
+    // "Mix like a DJ is off" as it being turned off, and stopped a fade between songs halfway.
+    val flow: Flow<T> = context.store.data.map { it[key] ?: default }.distinctUntilChanged()
     suspend fun get(): T = flow.first()
     suspend fun set(value: T) { context.store.edit { it[key] = value } }
 }
@@ -43,7 +47,13 @@ class Settings(private val context: Context) {
 
     val onboarded = bool("onboarding_completed", false)
     val resumeOnOpen = bool("resume_on_open", true)
+    /** No silence between songs: the next song from its first sound, where this one's last is (Mixer). Was "Skip silence". */
     val skipSilence = bool("skip_silence", false)
+    /** Mix like a DJ: one song into the next on the beat, with a DJ's moves (Mixer, Beats). */
+    val mixDj = bool("mix_dj", false)
+    /** How long a deck takes to be heard once told to play, as the mixer last learnt it (ms): at its own speed, and stretched. */
+    val mixLeadMs = int("mix_lead_ms", 50)
+    val mixLeadStretchedMs = int("mix_lead_stretched_ms", 70)
     /** 3D covers (data/deep/Deep.kt): a cover with layers moves as the phone tilts. On at first; off deletes the model. */
     val deepCovers = bool("deep_covers", true)
     /** A flick of the phone toward the computer plays there; one back toward you brings the computer's music here. */

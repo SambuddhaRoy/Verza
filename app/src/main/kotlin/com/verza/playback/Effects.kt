@@ -53,10 +53,10 @@ data class EqConfig(
  * Singleton so the playback owner (which drives [bind] + [apply] from the session id and the saved
  * preferences) and the Equalizer screen (which reads [metadata]) share one instance.
  *
- * Notes on scope vs. crossfade: true track-overlap crossfade needs a dual-decoder rewrite of the
- * single-ExoPlayer pipeline and would collide with the sleep-timer / wind-down volume fades, so it
- * is deliberately out of scope here. Gapless playback is already automatic in ExoPlayer for
- * compatible streams. This suite covers the tonal half of "sound quality": EQ, bass, and loudness.
+ * Both decks (PlaybackService: the player and the one a mix brings the next song in on) share one audio
+ * session, so these apply to whichever is playing, and to both while one song goes into the next. The
+ * mix's own sound (fades, the bass swap, echoes, rolls) is Deck.kt's. This suite covers the tonal half
+ * of "sound quality": EQ, bass, and loudness.
  */
 class AudioEffectsController {
 
