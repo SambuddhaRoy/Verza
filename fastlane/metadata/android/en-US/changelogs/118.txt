@@ -1,0 +1,2 @@
+Mix like a DJ: each song goes into the next on the beat, with a DJ's echoes, rolls and cuts.
+No silence between songs goes straight from one song into the next, and Fade between songs now really overlaps them.

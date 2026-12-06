@@ -27,6 +27,7 @@ None of these requests carry anything that identifies you, apart from your Googl
 - Your likes, playlists, play history and listening stats.
 - Your settings and your queue.
 - Your downloads, saved in `Music/Verza` as ordinary audio files.
+- Where each song's beats are, for Mix like a DJ and No silence between songs, worked out on your phone. A song it mixes is fetched once, from wherever it plays from, and kept in the app's cache while it plays.
 - Your year in music, worked out on your phone from your play history. Its picture leaves your phone only when you share it, and then only to the app you pick. To offer those apps, Verza looks at which apps on your phone can take a picture, and that stays on your phone.
 
 Verza turns off Android's app backup, so none of this goes into a cloud backup.
