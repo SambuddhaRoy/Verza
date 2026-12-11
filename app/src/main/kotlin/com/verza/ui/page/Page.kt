@@ -138,6 +138,7 @@ fun PageScreen(id: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val content by model.content.collectAsState()
     val p = LocalPalette.current
     val downloaded by graph.library.downloadedIds.collectAsState()
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     Glassed(
         ground = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier.fillMaxSize(),
@@ -145,11 +146,13 @@ fun PageScreen(id: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
             when (val c = content) {
                 null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = p.accent)
                 is PageContent.Failed -> Empty(c.message)
-                is PageContent.OfAlbum -> AlbumPage(c.album, playlist = id.removePrefix("pl:").takeIf { id.startsWith("pl:") }?.toLongOrNull())
-                is PageContent.OfArtist -> ArtistPage(c.artist, onOpen)
+                is PageContent.OfAlbum -> AlbumPage(c.album, list, playlist = id.removePrefix("pl:").takeIf { id.startsWith("pl:") }?.toLongOrNull())
+                is PageContent.OfArtist -> ArtistPage(c.artist, list, onOpen)
             }
         },
         glass = {
+            // Faded in over the first 60dp of scrolling, so the cover's glow is whole at the top.
+            com.verza.ui.kit.TopScrim { if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / 160f).coerceIn(0f, 1f) }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ChromeButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
                 Spacer(Modifier.weight(1f))
@@ -200,12 +203,12 @@ private fun PlaylistMenu(id: Long, name: String, onDeleted: () -> Unit) {
 
 /** The cover, centred, the name and who made it, Play and Shuffle side by side, then the songs in order. */
 @Composable
-private fun AlbumPage(album: Album, playlist: Long?) {
+private fun AlbumPage(album: Album, list: androidx.compose.foundation.lazy.LazyListState, playlist: Long?) {
     val p = LocalPalette.current
     val graph = LocalContext.current.graph
     val player = graph.player
     val now by player.state.collectAsState()
-    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 60.dp, bottom = 16.dp + LocalDockHeight.current)) {
+    LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 60.dp, bottom = 16.dp + LocalDockHeight.current)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // The cover lights the page round it: a blur of itself behind it, where Apple puts a grey
@@ -241,16 +244,18 @@ private fun AlbumPage(album: Album, playlist: Long?) {
         }
         item { Hairline() }
         itemsIndexed(album.songs, key = { i, s -> "$i${s.id}" }) { i, song ->
-            TrackRow(i + 1, song, playing = song.id == now.song?.id, playlist = playlist) { player.play(album.songs, i) }
+            TrackRow(i + 1, song, song.art ?: album.art, playing = song.id == now.song?.id, playlist = playlist) { player.play(album.songs, i) }
         }
     }
 }
 
 @Composable
-private fun TrackRow(number: Int, song: Song, playing: Boolean, playlist: Long?, onClick: () -> Unit) {
+private fun TrackRow(number: Int, song: Song, art: String?, playing: Boolean, playlist: Long?, onClick: () -> Unit) {
     val p = LocalPalette.current
+    // A tiny number, then a small cover, then the names, as Spotify lays a list out.
     Row(Modifier.fillMaxWidth().clip(Corner).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        Text("$number", style = Type.RowSubtitle, color = if (playing) p.accent else p.inkMuted, modifier = Modifier.width(34.dp))
+        Text("$number", style = Type.Small.copy(fontSize = 10.sp, lineHeight = 12.sp), color = if (playing) p.accent else p.inkMuted, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.width(20.dp))
+        Cover(art?.let { artAt(it, 120) }, 40.dp, Modifier.padding(start = 4.dp, end = 12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
@@ -271,11 +276,11 @@ private fun TrackRow(number: Int, song: Song, playing: Boolean, playlist: Long?,
 
 /** The artist's picture, the width of the page with their name over its foot, then their shelves. */
 @Composable
-private fun ArtistPage(artist: Artist, onOpen: (String) -> Unit) {
+private fun ArtistPage(artist: Artist, list: androidx.compose.foundation.lazy.LazyListState, onOpen: (String) -> Unit) {
     val p = LocalPalette.current
     val player = LocalContext.current.graph.player
     val top = artist.sections.firstOrNull { s -> s.cards.isNotEmpty() && s.cards.all { it.song != null } }?.cards?.mapNotNull { it.song }.orEmpty()
-    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp + LocalDockHeight.current)) {
+    LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp + LocalDockHeight.current)) {
         item {
             Box(Modifier.fillMaxWidth().aspectRatio(1f).background(p.surfaceHigh)) {
                 AsyncImage(artist.art?.let { artAt(it, 1200) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

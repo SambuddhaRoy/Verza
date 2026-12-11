@@ -108,6 +108,8 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import com.verza.ui.kit.takesTouches
+import com.verza.ui.kit.squish
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import com.verza.data.Link
 import com.verza.data.Song
 import com.verza.data.artAt
@@ -194,9 +196,10 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
             },
             glass = { CompositionLocalProvider(com.verza.ui.kit.LocalClearGlass provides true) {
                 look.NowPlayingDecor()
+                val list = androidx.compose.foundation.lazy.rememberLazyListState()
                 BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
                     val pageHeight = maxHeight
-                    LazyColumn(Modifier.nestedScroll(sheet), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(Modifier.nestedScroll(sheet), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                         // One read of what's playing for both the rows and their keys. `now` is a State, so
                         // this lambda reads the newest queue whenever the list runs it, which can be before
                         // anything remembered in composition has caught up: keys remembered from the last
@@ -204,7 +207,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                         val queued = now
                         val keys = HashMap<String, Int>().let { seen -> queued.queue.map { q -> q.id + "#" + seen.merge(q.id, 1, Int::plus) } }
                         item {
-                            Column(Modifier.fillMaxWidth().height(pageHeight - 32.dp).padding(horizontal = 24.dp)) {
+                            Column(Modifier.fillMaxWidth().height(pageHeight).padding(horizontal = 24.dp)) {
                                 // The grabber: says the sheet can be pulled down, and closes it when pressed.
                                 Box(
                                     Modifier.fillMaxWidth().height(30.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onClose)
@@ -220,7 +223,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                 }
                                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                     val side = minOf(maxWidth, maxHeight) * 0.96f
-                                    val rest by animateFloatAsState(if (now.playing) 1f else 0.84f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow), label = "rest")
+                                    val rest by animateFloatAsState(if (now.playing) 1f else 0.9f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow), label = "rest")
                                     // A flick toward the computer sends the cover flying off the top, and the music with it;
                                     // one back toward you brings the computer's down from there.
                                     // A new song's cover settles in, with a little give.
@@ -237,10 +240,10 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                         look.NowPlayingCover(art, side, rest, 0f, flick.fly.value, flick.label)
                                     }
                                 }
-                                Spacer(Modifier.height(18.dp))
+                                Spacer(Modifier.height(20.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(com.verza.data.shownTitle(song.title, song.artist), style = Type.Title.let { it.copy(fontSize = it.fontSize * 0.8f, lineHeight = it.lineHeight * 0.8f) }, color = Ink, maxLines = 1, modifier = Modifier.offset(x = (-16).dp).fadeEdges(16.dp, 24.dp).then(if (still) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500)).padding(start = 16.dp), overflow = if (still) TextOverflow.Ellipsis else TextOverflow.Clip)
+                                        Title(com.verza.data.shownTitle(song.title, song.artist), still)
                                         Names(song, links, onOpen = { onClose(); onOpen(it) })
                                     }
                                     Spacer(Modifier.width(12.dp))
@@ -248,6 +251,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                     com.verza.ui.kit.LikeButton(isLiked, size = 40.dp) { graph.like(song, !isLiked) }
                                     Spacer(Modifier.width(10.dp))
                                     SongMenu(song, inPlayer = true) { close ->
+                                        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 0.5.dp, color = InkFaint)
                                         MenuItem(sleep?.let { "Sleep timer · ${sleepLeft(it)}" } ?: "Sleep timer") { close(); sleepPicker = true }
                                         MenuItem("Clock screen") { close(); onStandby() }
                                         MenuItem("Devices") { close(); devices = true }
@@ -257,10 +261,12 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                         }
                                     }
                                 }
-                                Spacer(Modifier.height(14.dp))
+                                Spacer(Modifier.height(16.dp))
                                 Scrubber(now, onSeek = player::seek)
+                                Spacer(Modifier.height(6.dp))
                                 Transport(now)
-                                Extras(now, onLyrics = onLyrics, finding = finding, onDiscover = {
+                                Spacer(Modifier.height(10.dp))
+                                Extras(onLyrics = onLyrics, finding = finding, onQueue = { scope.launch { list.animateScrollToItem(1) } }, onDiscover = {
                                     if (!finding) {
                                         finding = true
                                         android.widget.Toast.makeText(context, "Finding music you haven't heard…", android.widget.Toast.LENGTH_SHORT).show()
@@ -277,10 +283,10 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                 // Said once there's somewhere to flick to: the gesture can't be seen otherwise.
                                 if (target != null) Text("Flick toward ${target.name} to play there", style = Type.Small, color = InkSoft,
                                     modifier = Modifier.fillMaxWidth().clickable(onClick = flick.send).padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                Spacer(Modifier.navigationBarsPadding().height(4.dp))
+                                Spacer(Modifier.navigationBarsPadding().height(12.dp))
                             }
                         }
-                        item { Text(com.verza.ui.look.LocalLook.current.case.of("Up next"), style = Type.Headline, color = Ink, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp)) }
+                        item { Text(com.verza.ui.look.LocalLook.current.case.of("Up next"), style = Type.Headline, color = Ink, modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp)) }
                         val upNext = queued.queue.withIndex().drop(queued.index + 1)
                         // Keyed by the song and which time it is in the queue, not by position: as a song ends the
                         // rest keep their keys, and slide up into place instead of being redrawn.
@@ -289,6 +295,8 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                         }
                     }
                 }
+                // Rows going up under the status bar go soft there, once the queue is scrolled to.
+                Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (list.firstVisibleItemIndex > 0) 1f else 0f }.background(Brush.verticalGradient(0f to dark.canvas, 1f to dark.canvas.copy(alpha = 0f))).statusBarsPadding().height(24.dp))
             } },
         )
     }
@@ -335,13 +343,11 @@ private class PullToClose(
  * takes a while.
  */
 @Composable
-private fun Extras(now: NowPlaying, onLyrics: () -> Unit, finding: Boolean, onDiscover: () -> Unit) {
-    val player = LocalContext.current.graph.player
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+private fun Extras(onLyrics: () -> Unit, finding: Boolean, onQueue: () -> Unit, onDiscover: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Glyph(Icons.Rounded.Lyrics, "Lyrics", onClick = onLyrics)
         Glyph(Icons.Rounded.Explore, if (finding) "Discovery radio, finding songs" else "Discovery radio", busy = finding, onClick = onDiscover)
-        Glyph(Icons.Rounded.Shuffle, "Shuffle", on = now.shuffle, onClick = player::toggleShuffle)
-        Glyph(if (now.repeat == REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat", on = now.repeat != REPEAT_MODE_OFF, onClick = player::cycleRepeat)
+        Glyph(Icons.AutoMirrored.Rounded.QueueMusic, "Up next", onClick = onQueue)
     }
 }
 
@@ -350,24 +356,23 @@ private fun Extras(now: NowPlaying, onLyrics: () -> Unit, finding: Boolean, onDi
  * the song's colour under the symbol, for a toggle that is on.
  */
 @Composable
-private fun Glyph(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: Dp = 44.dp, iconSize: Dp = 21.dp, on: Boolean? = null, busy: Boolean = false, onClick: () -> Unit) {
+private fun Glyph(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: Dp = 48.dp, iconSize: Dp = 24.dp, on: Boolean? = null, busy: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     val lamp = LocalPalette.current.accent
     // The lamp springs on and off rather than appearing.
     val lit by animateFloatAsState(if (on == true) 1f else 0f, com.verza.ui.kit.give(), label = "lamp")
     val tick = com.verza.ui.kit.rememberTick()
     Box(
-        Modifier.size(size).glass(CircleShape, size / 2, pressed).clickable(source, null) { tick(); onClick() }
+        Modifier.size(size).clip(CircleShape).squish(source, 0.88f).clickable(source, null) { tick(); onClick() }
             .semantics { role = Role.Button; contentDescription = label; if (on != null) stateDescription = if (on) "On" else "Off" }
-            .drawBehind { if (lit > 0.01f) drawCircle(lamp, 2.5.dp.toPx() * lit, Offset(this.size.width / 2, this.size.height - 7.dp.toPx())) },
+            .drawBehind { if (lit > 0.01f) drawCircle(lamp, 2.dp.toPx() * lit, Offset(this.size.width / 2, this.size.height - 5.dp.toPx())) },
         contentAlignment = Alignment.Center,
     ) {
         // Busy: the symbol breathes, so a long search reads as working rather than stuck.
         val breath = if (busy && !com.verza.ui.kit.rememberStill()) androidx.compose.animation.core.rememberInfiniteTransition(label = "busy").animateFloat(
             1f, 0.35f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "breath",
         ) else null
-        Icon(icon, null, tint = if (on == false) InkSoft else Ink, modifier = Modifier.size(iconSize).graphicsLayer { alpha = breath?.value ?: 1f })
+        Icon(icon, null, tint = if (on == true) lamp else InkSoft, modifier = Modifier.size(iconSize).graphicsLayer { alpha = breath?.value ?: 1f })
     }
 }
 
@@ -497,17 +502,31 @@ private fun Scrubber(now: NowPlaying, onSeek: (Long) -> Unit) {
 @Composable
 private fun Transport(now: NowPlaying) {
     val player = LocalContext.current.graph.player
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Glyph(Icons.Rounded.Shuffle, "Shuffle", on = now.shuffle, onClick = player::toggleShuffle)
         com.verza.ui.kit.GlassButton(Icons.Rounded.SkipPrevious, "Previous", size = 56.dp, iconSize = 28.dp, onClick = player::previous)
         // Play and pause on the smoked key: the control that matters most.
         com.verza.ui.look.LocalLook.current.PlayButton(now.playing, player::toggle)
         com.verza.ui.kit.GlassButton(Icons.Rounded.SkipNext, "Next", size = 56.dp, iconSize = 28.dp, onClick = player::next)
+        Glyph(if (now.repeat == REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat", on = now.repeat != REPEAT_MODE_OFF, onClick = player::cycleRepeat)
     }
 }
 
 private fun clock(ms: Long): String {
     val s = ms / 1000
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+
+/** The song's name, scrolling by with its edges soft only when it's too long to fit; still, cut short. */
+@Composable
+private fun Title(text: String, still: Boolean) {
+    val style = Type.Title.let { it.copy(fontSize = it.fontSize * 0.8f, lineHeight = it.lineHeight * 0.8f) }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints {
+        val long = remember(text, style, constraints.maxWidth) { measurer.measure(text, style, maxLines = 1).size.width > constraints.maxWidth }
+        if (!long || still) Text(text, style = style, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else Text(text, style = style, color = Ink, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.offset(x = (-16).dp).fadeEdges(16.dp, 24.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500).padding(start = 16.dp))
+    }
 }
 
 /** Fades the first [start] and last [end] of what's drawn, so a title scrolling by goes soft at the edges instead of being cut. */

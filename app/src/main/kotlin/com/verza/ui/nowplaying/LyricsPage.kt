@@ -80,10 +80,10 @@ fun LyricsPage(onClose: () -> Unit) {
         modifier = Modifier.fillMaxSize().takesTouches().graphicsLayer { translationY = back.value },
         content = { look.NowPlayingBackground(song.art?.let { artAt(it, 226) }) },
     ) {
-        // The lines fade into the top rather than running into the status bar.
+        // The lines fade out before they reach the close key, rather than running into it.
         val fade = Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(0f to Color.Transparent, 96.dp.toPx() / size.height to Color.Black), blendMode = BlendMode.DstIn)
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 52.dp.toPx() / size.height to Color.Transparent, 128.dp.toPx() / size.height to Color.Black), blendMode = BlendMode.DstIn)
         }
         when (val l = lyrics) {
             null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = p.ink)
@@ -100,7 +100,8 @@ fun LyricsPage(onClose: () -> Unit) {
                 val lines = remember(l) { musicalGaps(l.lines) }
                 val current = lines.indexOfLast { it.timeMs <= position }.coerceAtLeast(0)
                 val list = rememberLazyListState()
-                LaunchedEffect(current) { list.animateScrollToItem((current - 2).coerceAtLeast(0)) }
+                // The sung line a third of the way down, with what was just sung above it.
+                LaunchedEffect(current) { list.animateScrollToItem(current, -list.layoutInfo.viewportSize.height / 3) }
                 LazyColumn(state = list, modifier = Modifier.fillMaxSize().statusBarsPadding().then(fade), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 72.dp, bottom = 240.dp)) {
                     itemsIndexed(lines) { i, line ->
                         val color by animateColorAsState(if (i == current) p.ink else p.ink.copy(alpha = 0.34f), label = "line")

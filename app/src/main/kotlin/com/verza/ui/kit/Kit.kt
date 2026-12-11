@@ -36,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -129,6 +130,16 @@ fun Cover(url: String?, size: Dp, modifier: Modifier = Modifier, round: Boolean 
             .background(p.surfaceHigh)
             .then(if (p.dark) Modifier else Modifier.border(0.5.dp, p.line, shape)),
     )
+}
+
+/**
+ * The page's colour behind the buttons floating over a page's top (back, ⋯), fading out under them, so
+ * what scrolls up goes soft there instead of running into them.
+ */
+@Composable
+fun TopScrim(height: Dp = 64.dp, shown: () -> Float = { 1f }) {
+    val c = LocalPalette.current.canvas
+    Box(Modifier.fillMaxWidth().height(height).graphicsLayer { alpha = shown() }.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to c, 0.55f to c.copy(alpha = 0.85f), 1f to c.copy(alpha = 0f))))
 }
 
 /** The line between rows, as the look draws it, from [start] so it runs under the words and not the picture. */

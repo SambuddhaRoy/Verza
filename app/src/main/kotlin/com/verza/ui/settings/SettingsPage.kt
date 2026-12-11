@@ -8,6 +8,22 @@ import com.verza.ui.kit.Group
 import com.verza.ui.kit.Glassed
 import com.verza.ui.kit.ChromeButton
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -59,141 +75,208 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Settings' sections. The first page is a short list of them; each opens on its own page. */
+private enum class Part(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Playback("Playback", Icons.Rounded.PlayCircleOutline),
+    Downloads("Downloads", Icons.Rounded.Download),
+    Sources("Lossless sources", Icons.Rounded.GraphicEq),
+    Devices("Devices", Icons.Rounded.Devices),
+    Elsewhere("Listening elsewhere", Icons.Rounded.Public),
+    Library("Your library", Icons.Rounded.LibraryMusic),
+}
+
 @Composable
 fun SettingsPage(onBack: () -> Unit, onSignIn: () -> Unit, onEqualizer: () -> Unit) {
     val graph = LocalContext.current.graph
     val s = graph.settings
     val scope = rememberCoroutineScope()
-    val quality by s.quality.flow.collectAsState(initial = Quality.HIGH.name)
-    val fade by s.fadeSeconds.flow.collectAsState(initial = 0)
-    val sources by graph.sourceList.collectAsState()
+    var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Part?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val cookie by graph.account.cookie.collectAsState()
+    androidx.activity.compose.BackHandler(part != null) { part = null }
 
-    val p = LocalPalette.current
-    // iOS's settings: inset groups on the grey page, the way back in glass over its top.
     Glassed(
         ground = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier.fillMaxSize(),
         content = {
-            LazyColumn(contentPadding = PaddingValues(top = 52.dp, bottom = 24.dp + LocalDockHeight.current)) {
-                item { Masthead("Settings") }
-                item {
-                    Group("Account", Modifier.padding(horizontal = 16.dp)) {
-                        // Signed in, your likes and playlists go to YouTube Music and Home is your own.
-                        if (cookie.isNullOrBlank()) Row(Modifier.fillMaxWidth().clickable(onClick = onSignIn).padding(vertical = 12.dp)) {
-                            Column {
-                                Text("Sign in to YouTube Music", style = Type.RowTitle, color = p.accent)
-                                Text("Your likes, playlists and Home from your account", style = Type.Small, color = p.inkMuted)
+            // A section comes in from the right over the list, and goes back out that way.
+            androidx.compose.animation.AnimatedContent(
+                part, label = "part",
+                transitionSpec = {
+                    val into = targetState != null
+                    (androidx.compose.animation.slideInHorizontally(com.verza.ui.kit.settle()) { w -> if (into) w / 6 else -w / 6 } + androidx.compose.animation.fadeIn(com.verza.ui.kit.enterTween())) togetherWith
+                        androidx.compose.animation.fadeOut(com.verza.ui.kit.exitTween())
+                },
+            ) { shown ->
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 52.dp, bottom = 24.dp + LocalDockHeight.current)) {
+                    item { Masthead(shown?.title ?: "Settings") }
+                    when (shown) {
+                        null -> item { Overview(onSignIn, onOpen = { part = it }) }
+                        Part.Playback -> item {
+                            val quality by s.quality.flow.collectAsState(initial = Quality.HIGH.name)
+                            val fade by s.fadeSeconds.flow.collectAsState(initial = 0)
+                            Group(null, Modifier.padding(horizontal = 16.dp)) {
+                                Choice("Audio quality", null, listOf("HIGH" to "Best", "MEDIUM" to "Medium", "LOW" to "Data saver"), quality) { scope.launch { s.quality.set(it) } }
+                                Hairline()
+                                Toggle("Resume on open", null, s.resumeOnOpen)
+                                Hairline()
+                                NavRow(null, "Equaliser", null, onClick = onEqualizer)
                             }
-                        } else Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Signed in to YouTube Music", style = Type.RowTitle, color = p.ink, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { scope.launch { graph.account.set(null) } }) { Text("Sign out") }
-                        }
-                    }
-                }
-                item {
-                    Group("Playback", Modifier.padding(horizontal = 16.dp)) {
-                        Choice("Audio quality", "Higher sounds better and uses more data", listOf("HIGH" to "Best", "MEDIUM" to "Medium", "LOW" to "Data saver"), quality) {
-                            scope.launch { s.quality.set(it) }
-                        }
-                        Hairline()
-                        Choice("Fade between songs", "Blend each song into the next", listOf(0 to "Off", 3 to "3s", 6 to "6s", 12 to "12s"), fade) {
-                            scope.launch { s.fadeSeconds.set(it) }
-                        }
-                        Hairline()
-                        Toggle("No silence between songs", "Go straight from the end of one song into the start of the next", s.skipSilence)
-                        Hairline()
-                        Toggle("Mix like a DJ", "Mix one song into the next on the beat, with a DJ's echoes, rolls and cuts", s.mixDj)
-                        Hairline()
-                        if (android.os.Build.VERSION.SDK_INT >= 33) { DeepCovers(); Hairline() }
-                        Row(Modifier.fillMaxWidth().clickable(onClick = onEqualizer).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Equaliser", style = Type.RowTitle, color = p.ink)
-                                Text("Shape the sound with bands and presets", style = Type.Small, color = p.inkMuted)
+                            Group("Between songs", Modifier.padding(horizontal = 16.dp)) {
+                                Choice("Fade", "Blend each song into the next", listOf(0 to "Off", 3 to "3s", 6 to "6s", 12 to "12s"), fade) { scope.launch { s.fadeSeconds.set(it) } }
+                                Hairline()
+                                Toggle("No silence", "Go straight from one song into the next", s.skipSilence)
+                                Hairline()
+                                Toggle("Mix like a DJ", "Mix songs on the beat, with echoes, rolls and cuts", s.mixDj)
                             }
-                            Icon(Icons.Rounded.ChevronRight, null, tint = p.inkMuted)
+                            if (android.os.Build.VERSION.SDK_INT >= 33) Group(null, Modifier.padding(horizontal = 16.dp)) { DeepCovers() }
                         }
-                        Hairline()
-                        Toggle("Resume on open", "Pick up where you left off", s.resumeOnOpen)
-                    }
-                }
-                item {
-                    Group(
-                        "Lossless sources", Modifier.padding(horizontal = 16.dp),
-                        footer = "Add your own music server. When it has the song, you hear it in lossless.",
-                    ) {
-                        for ((i, source) in sources.withIndex()) {
-                            // Only the host: the rest of a link can be a password.
-                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(source.name, style = Type.RowTitle, color = p.ink)
-                                    Text(runCatching { java.net.URI(source.url).host }.getOrNull().orEmpty(), style = Type.Small, color = p.inkMuted)
-                                }
-                                com.verza.ui.kit.SmallWord("remove", p.accent, "Remove ${source.name}") { scope.launch { s.sources.set(sources.filterIndexed { j, _ -> j != i }) } }
+                        Part.Downloads -> item {
+                            Group(null, Modifier.padding(horizontal = 16.dp)) { Lossless() }
+                            Group(null, Modifier.padding(horizontal = 16.dp)) { SaveTo() }
+                        }
+                        Part.Sources -> item { Sources(onAdd = { adding = true }) }
+                        Part.Devices -> item {
+                            Group(null, Modifier.padding(horizontal = 16.dp), footer = "Your playlists and likes stay in sync with your computers. Nothing is ever deleted.") {
+                                com.verza.ui.kit.Devices()
                             }
-                            Hairline()
-                        }
-                        Row(Modifier.fillMaxWidth().clickable { adding = true }.padding(vertical = 12.dp)) { Text("Add a source", style = Type.RowTitle, color = p.accent) }
-                        if (sources.isNotEmpty()) {
-                            Hairline()
-                            Toggle("Use on mobile data", "A lossless song uses about 30 MB", s.sourcesOnMobileData)
-                        }
-                    }
-                }
-                item { Group("Look", Modifier.padding(horizontal = 16.dp)) { FontRow() } }
-                item { Group("Downloads", Modifier.padding(horizontal = 16.dp)) { Lossless() } }
-                item {
-                    Group("Devices", Modifier.padding(horizontal = 16.dp), footer = "Your playlists and likes stay in sync with your computers. Nothing is ever deleted.") {
-                        com.verza.ui.kit.Devices()
-                        Hairline()
-                        Toggle("Flick to move music", "Flick your phone toward your computer to move the music there. Flick back to bring it home.", s.flick)
-                        Hairline()
-                        Toggle("Ask which to keep", "When you flick music here while something's playing, choose which to keep", s.flickAsk)
-                    }
-                }
-                item { Group("Your year", Modifier.padding(horizontal = 16.dp)) { com.verza.ui.year.YearSettingsRow() } }
-                item { Group("Your library", Modifier.padding(horizontal = 16.dp)) { LibraryFile() } }
-                item { Group("Listening elsewhere", Modifier.padding(horizontal = 16.dp)) { ListenBrainz(); com.verza.ui.kit.Hairline(); SpotifyFollow() } }
-                item {
-                    Group("Search", Modifier.padding(horizontal = 16.dp)) {
-                        Toggle("Save search history", "Remember recent searches", s.saveSearchHistory)
-                        Hairline()
-                        Row(Modifier.fillMaxWidth().clickable { scope.launch { s.searchHistory.set(emptyList()) } }.padding(vertical = 12.dp)) {
-                            Text("Clear search history", style = Type.RowTitle, color = p.accent)
-                        }
-                    }
-                }
-                item {
-                    Group("About", Modifier.padding(horizontal = 16.dp)) {
-                        val context = LocalContext.current
-                        val ready by graph.updates.ready.collectAsState()
-                        var checked by remember { mutableStateOf<String?>(null) }
-                        Row(Modifier.fillMaxWidth().clickable {
-                            val r = ready
-                            if (r != null) com.verza.ui.home.install(context, r)
-                            else { checked = "Looking…"; scope.launch { checked = graph.updates.check()?.let { "Verza ${it.version} is downloading" } ?: "Verza is up to date" } }
-                        }.padding(vertical = 10.dp)) {
-                            Column {
-                                Text(if (ready != null) "Update to ${ready!!.version}" else "Check for updates", style = Type.RowTitle, color = p.accent)
-                                Text(checked ?: "Verza ${BuildConfig.VERSION_NAME}", style = Type.Small, color = p.inkMuted)
+                            Group("Flick", Modifier.padding(horizontal = 16.dp)) {
+                                Toggle("Flick to move music", "Flick toward your computer to play there, and back to bring it home", s.flick)
+                                Hairline()
+                                Toggle("Ask which to keep", "When something's already playing", s.flickAsk)
                             }
                         }
-                        Hairline()
-                        val links = androidx.compose.ui.platform.LocalUriHandler.current
-                        Row(Modifier.fillMaxWidth().clickable { links.openUri("https://github.com/SambuddhaRoy/Verza") }.padding(vertical = 10.dp)) {
-                            Column {
-                                Text("Star Verza on GitHub", style = Type.RowTitle, color = p.ink)
-                                Text("It helps other people find it", style = Type.Small, color = p.inkMuted)
+                        Part.Elsewhere -> item {
+                            Group("ListenBrainz", Modifier.padding(horizontal = 16.dp), footer = "Its weekly mixes go on Home. Connect Spotify to ListenBrainz to bring your Spotify listening too.") { ListenBrainz() }
+                            Group("Spotify mixes", Modifier.padding(horizontal = 16.dp), footer = "Paste a link to any Spotify playlist, like Discover Weekly. It stays up to date on Home. No account needed.") { SpotifyFollow() }
+                        }
+                        Part.Library -> item {
+                            Group(null, Modifier.padding(horizontal = 16.dp)) { com.verza.ui.year.YearSettingsRow() }
+                            Group(null, Modifier.padding(horizontal = 16.dp)) { LibraryFile() }
+                            Group("Search", Modifier.padding(horizontal = 16.dp)) {
+                                Toggle("Save search history", null, s.saveSearchHistory)
+                                Hairline()
+                                Action("Clear search history", null, accent = true) { scope.launch { s.searchHistory.set(emptyList()) } }
                             }
                         }
                     }
                 }
             }
         },
-        glass = { ChromeButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), onClick = onBack) },
+        glass = {
+            com.verza.ui.kit.TopScrim()
+            ChromeButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { if (part != null) part = null else onBack() }
+        },
     )
     if (adding) AddSource(onDone = { adding = false })
+}
+
+/** The first page: the account, a row per section with what it's set to, the font, and About. */
+@Composable
+private fun Overview(onSignIn: () -> Unit, onOpen: (Part) -> Unit) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val s = graph.settings
+    val scope = rememberCoroutineScope()
+    val p = LocalPalette.current
+    val cookie by graph.account.cookie.collectAsState()
+    val quality by s.quality.flow.collectAsState(initial = Quality.HIGH.name)
+    val lossless by s.losslessDownloads.flow.collectAsState(initial = false)
+    val sources by graph.sourceList.collectAsState()
+    val paired by graph.connect.paired.flow.collectAsState(initial = emptyList())
+    val lb by graph.mixPrefs.listenBrainzUser.flow.collectAsState(initial = "")
+    val spotify by graph.mixPrefs.spotifyLinks.flow.collectAsState(initial = "")
+    Column {
+        Group(null, Modifier.padding(horizontal = 16.dp)) {
+            if (cookie.isNullOrBlank()) NavRow(Icons.Rounded.AccountCircle, "Sign in to YouTube Music", null, accent = true, onClick = onSignIn)
+            else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.AccountCircle, null, tint = p.ink, modifier = Modifier.size(22.dp))
+                Text("YouTube Music", style = Type.RowTitle, color = p.ink, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                com.verza.ui.kit.SmallWord("Sign out", p.accent) { scope.launch { graph.account.set(null) } }
+            }
+        }
+        Group(null, Modifier.padding(horizontal = 16.dp)) {
+            val q = mapOf("HIGH" to "Best", "MEDIUM" to "Medium", "LOW" to "Data saver")[quality]
+            NavRow(Part.Playback.icon, Part.Playback.title, q) { onOpen(Part.Playback) }
+            Hairline(36.dp)
+            NavRow(Part.Downloads.icon, Part.Downloads.title, if (lossless) "Lossless" else "Regular") { onOpen(Part.Downloads) }
+            Hairline(36.dp)
+            NavRow(Part.Sources.icon, Part.Sources.title, if (sources.isEmpty()) "None" else "${sources.size}") { onOpen(Part.Sources) }
+            Hairline(36.dp)
+            NavRow(Part.Devices.icon, Part.Devices.title, paired.size.takeIf { it > 0 }?.let { if (it == 1) paired[0].name else "$it computers" }) { onOpen(Part.Devices) }
+        }
+        Group(null, Modifier.padding(horizontal = 16.dp)) {
+            FontRow()
+            Hairline(36.dp)
+            NavRow(Part.Library.icon, Part.Library.title, null) { onOpen(Part.Library) }
+            Hairline(36.dp)
+            val on = listOfNotNull("ListenBrainz".takeIf { lb.isNotBlank() }, "Spotify".takeIf { spotify.isNotBlank() })
+            NavRow(Part.Elsewhere.icon, Part.Elsewhere.title, on.joinToString(", ").ifEmpty { null }) { onOpen(Part.Elsewhere) }
+        }
+        Group(null, Modifier.padding(horizontal = 16.dp)) {
+            val ready by graph.updates.ready.collectAsState()
+            var checked by remember { mutableStateOf<String?>(null) }
+            NavRow(Icons.Rounded.SystemUpdate, if (ready != null) "Update to ${ready!!.version}" else "Check for updates", checked ?: BuildConfig.VERSION_NAME, accent = ready != null, chevron = false) {
+                val r = ready
+                if (r != null) com.verza.ui.home.install(context, r)
+                else { checked = "Looking…"; scope.launch { checked = graph.updates.check()?.let { "${it.version} is downloading" } ?: "Up to date" } }
+            }
+            Hairline(36.dp)
+            val links = androidx.compose.ui.platform.LocalUriHandler.current
+            NavRow(Icons.Rounded.StarOutline, "Star Verza on GitHub", null, chevron = false) { links.openUri("https://github.com/SambuddhaRoy/Verza") }
+        }
+    }
+}
+
+/** A row that opens something: a symbol, its name, what it's set to, and a chevron. */
+@Composable
+private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, value: String?, accent: Boolean = false, chevron: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { Icon(icon, null, tint = if (accent) p.accent else p.ink, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(14.dp)) }
+        Text(title, style = Type.RowTitle, color = if (accent) p.accent else p.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, style = Type.RowSubtitle, color = p.inkMuted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = 160.dp))
+        if (chevron) Icon(Icons.Rounded.ChevronRight, null, tint = p.inkMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+    }
+}
+
+/** A row that does something when pressed: its name, and a line under it if it needs one. */
+@Composable
+private fun Action(title: String, subtitle: String?, accent: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            Text(title, style = Type.RowTitle, color = if (accent) p.accent else p.ink)
+            if (subtitle != null) Text(subtitle, style = Type.Small, color = p.inkMuted)
+        }
+    }
+}
+
+/** Your own music servers: when one has the song, it plays in lossless. Only a link's host is shown. */
+@Composable
+private fun Sources(onAdd: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val s = graph.settings
+    val scope = rememberCoroutineScope()
+    val p = LocalPalette.current
+    val sources by graph.sourceList.collectAsState()
+    Group(null, Modifier.padding(horizontal = 16.dp), footer = "Add your own music server. When it has the song, you hear it in lossless.") {
+        for ((i, source) in sources.withIndex()) {
+            // Only the host: the rest of a link can be a password.
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(source.name, style = Type.RowTitle, color = p.ink)
+                    Text(runCatching { java.net.URI(source.url).host }.getOrNull().orEmpty(), style = Type.Small, color = p.inkMuted)
+                }
+                com.verza.ui.kit.SmallWord("remove", p.accent, "Remove ${source.name}") { scope.launch { s.sources.set(sources.filterIndexed { j, _ -> j != i }) } }
+            }
+            Hairline()
+        }
+        Action("Add a source", null, accent = true, onClick = onAdd)
+        if (sources.isNotEmpty()) {
+            Hairline()
+            Toggle("Use on mobile data", "A lossless song uses about 30 MB", s.sourcesOnMobileData)
+        }
+    }
 }
 
 /** Paste a link; it's checked against the server before it's kept. */
@@ -249,7 +332,7 @@ private fun DeepCovers() {
         // On from the start, it waits for Wi-Fi; turned on here, it downloads at once.
         com.verza.data.deep.Deep.Model.Missing -> if (on) "Downloads on Wi-Fi (28 MB). Turn this off and on to get it now." else null
         else -> null
-    } ?: "See album covers in 3D as you tilt your phone. Uses a 28 MB download."
+    } ?: "Covers move as you tilt your phone. A 28 MB download."
     Row(
         Modifier.fillMaxWidth().clickable {
             scope.launch {
@@ -270,7 +353,7 @@ private fun DeepCovers() {
 
 /** A setting with a switch; the whole row toggles it, and says so to TalkBack. */
 @Composable
-private fun Toggle(title: String, subtitle: String, setting: Setting<Boolean>) {
+private fun Toggle(title: String, subtitle: String?, setting: Setting<Boolean>) {
     val scope = rememberCoroutineScope()
     val on by setting.flow.collectAsState(initial = false)
     Row(
@@ -281,7 +364,7 @@ private fun Toggle(title: String, subtitle: String, setting: Setting<Boolean>) {
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = Type.RowTitle, color = LocalPalette.current.ink)
-            Text(subtitle, style = Type.Small, color = LocalPalette.current.inkMuted)
+            if (subtitle != null) Text(subtitle, style = Type.Small, color = LocalPalette.current.inkMuted)
         }
         Switch(checked = on, onCheckedChange = null)
     }
@@ -308,12 +391,14 @@ private fun FontRow() {
         }
     }
     androidx.compose.foundation.layout.Box {
-        Row(Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.TextFields, null, tint = p.ink, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 12.dp)) {
                 Text("Font", style = Type.RowTitle, color = p.ink)
-                Text(note ?: "Use your phone's font, or pick another", style = Type.Small, color = p.inkMuted)
+                note?.let { Text(it, style = Type.Small, color = p.inkMuted) }
             }
-            Text(com.verza.ui.look.Fonts.label(choice), style = Type.RowTitle, color = p.accent)
+            Text(com.verza.ui.look.Fonts.label(choice), style = Type.RowSubtitle, color = p.inkMuted)
+            Icon(Icons.Rounded.ChevronRight, null, tint = p.inkMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
         }
         androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
             for ((value, label) in com.verza.ui.look.Fonts.CHOICES) androidx.compose.material3.DropdownMenuItem(
@@ -330,7 +415,7 @@ private fun FontRow() {
 
 /** A setting with a few values; a tap moves to the next. */
 @Composable
-private fun <T> Choice(title: String, subtitle: String, options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
+private fun <T> Choice(title: String, subtitle: String?, options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
     val i = options.indexOfFirst { it.first == value }.coerceAtLeast(0)
     Row(
         Modifier.fillMaxWidth().clickable { onPick(options[(i + 1) % options.size].first) }.padding(vertical = 10.dp),
@@ -338,7 +423,7 @@ private fun <T> Choice(title: String, subtitle: String, options: List<Pair<T, St
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = Type.RowTitle, color = LocalPalette.current.ink)
-            Text(subtitle, style = Type.Small, color = LocalPalette.current.inkMuted)
+            if (subtitle != null) Text(subtitle, style = Type.Small, color = LocalPalette.current.inkMuted)
         }
         Text(options[i].second, style = Type.RowTitle, color = LocalPalette.current.accent)
     }
@@ -362,8 +447,7 @@ private fun ListenBrainz() {
             Text("Its weekly mixes are on Home", style = Type.RowSubtitle, color = p.inkMuted)
         }
         TextButton(onClick = { scope.launch { graph.mixPrefs.listenBrainzUser.set(""); graph.mixes.rebuildListenBrainz() } }) { Text("Disconnect") }
-    } else Column(Modifier.padding(vertical = 4.dp)) {
-        Text("Get your weekly ListenBrainz mixes on Home, Spotify listening included.", style = Type.Body, color = p.inkMuted)
+    } else Column(Modifier.padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             com.verza.ui.kit.Field(typed, { typed = it; note = null }, placeholder = "Username", modifier = Modifier.weight(1f))
             TextButton(enabled = typed.isNotBlank(), onClick = {
@@ -397,11 +481,6 @@ private fun SpotifyFollow() {
     var typed by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     Column(Modifier.padding(vertical = 8.dp)) {
-        Text("Spotify mixes", style = Type.RowTitle, color = p.ink)
-        Text(
-            "Paste a link to any Spotify playlist, like Discover Weekly or a Daily Mix. It stays up to date on Home. No Spotify account needed.",
-            style = Type.RowSubtitle, color = p.inkMuted, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
-        )
         for (id in ids) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val mix = built.firstOrNull { it.id == "sp_$id" }
             Column(Modifier.weight(1f)) {
@@ -500,7 +579,7 @@ internal fun Lossless() {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Download in lossless", style = Type.RowTitle, color = p.ink)
                 Text(
-                    "Save songs as FLAC, as good as the original recording. About 30 MB a song.",
+                    "FLAC, as good as the original. About 30 MB a song.",
                     style = Type.RowSubtitle, color = p.inkMuted,
                 )
             }
@@ -560,7 +639,6 @@ private fun LibraryFile() {
     val p = LocalPalette.current
     var note by remember { mutableStateOf<String?>(null) }
     var resetting by remember { mutableStateOf(false) }
-    val folder by graph.settings.downloadFolder.flow.collectAsState(initial = "")
     val export = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
@@ -581,25 +659,12 @@ private fun LibraryFile() {
             }.getOrElse { "That isn't a Verza backup" }
         }
     }
-    val chooseFolder = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        // Kept across restarts, or the folder is forgotten the next time the phone reboots.
-        context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        scope.launch { graph.settings.downloadFolder.set(uri.toString()) }
-    }
-    @Composable fun Action(title: String, subtitle: String, onClick: () -> Unit) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
-            Column {
-                Text(title, style = Type.RowTitle, color = p.ink)
-                Text(subtitle, style = Type.Small, color = p.inkMuted)
-            }
-        }
-    }
     Column {
-        Action("Export", "Playlists, likes and listening to a file") { export.launch("verza-library.json") }
-        Action("Import", "Merge in a backup, from this app or the old one") { import.launch(arrayOf("application/json", "text/plain", "*/*")) }
-        Action("Save music to", if (folder.isBlank()) "Music/Verza" else (android.net.Uri.parse(folder).lastPathSegment?.substringAfter(':') ?: "A folder you chose")) { chooseFolder.launch(null) }
-        Action("Reset listening stats", "Delete your play history, for Your Sound and the mixes") { resetting = true }
+        Action("Export", "Playlists, likes and listening, to a file") { export.launch("verza-library.json") }
+        Hairline()
+        Action("Import", "From this app or the old one") { import.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        Hairline()
+        Action("Reset listening stats", "Likes, playlists and downloads stay") { resetting = true }
         note?.let { Text(it, style = Type.RowSubtitle, color = p.accent) }
     }
     if (resetting) androidx.compose.material3.AlertDialog(
@@ -609,4 +674,20 @@ private fun LibraryFile() {
         confirmButton = { TextButton(onClick = { resetting = false; scope.launch { graph.db.stats().clearAll(); note = "Listening stats reset" } }) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { resetting = false }) { Text("Cancel") } },
     )
+}
+
+/** Where downloads are saved: Music/Verza, or a folder you choose (kept across restarts). */
+@Composable
+private fun SaveTo() {
+    val context = LocalContext.current
+    val graph = context.graph
+    val scope = rememberCoroutineScope()
+    val folder by graph.settings.downloadFolder.flow.collectAsState(initial = "")
+    val chooseFolder = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        // Kept across restarts, or the folder is forgotten the next time the phone reboots.
+        context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        scope.launch { graph.settings.downloadFolder.set(uri.toString()) }
+    }
+    NavRow(null, "Save music to", if (folder.isBlank()) "Music/Verza" else (android.net.Uri.parse(folder).lastPathSegment?.substringAfter(':') ?: "A folder you chose")) { chooseFolder.launch(null) }
 }
