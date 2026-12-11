@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -74,27 +75,32 @@ private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: B
         shader.setFloatUniform("img", bitmap.width.toFloat(), bitmap.height.toFloat())
     }
     var time by remember { mutableFloatStateOf(0f) }
-    // Thirty frames a second while it's on screen, fifteen and slower behind the pages (where every
-    // glass pane over it redraws with it); the composition leaving stops it. With Remove animations on,
-    // a moment of the flow, held, as the desktop holds it.
-    val still = com.verza.ui.kit.rememberStill()
-    LaunchedEffect(ambient, still) {
+    // Thirty frames a second while it's on screen; the composition leaving stops it. Behind the pages
+    // (ambient) it's a moment of the flow held still, as the desktop holds it there: at 20% under a
+    // vignette its movement barely showed, and it redrew the page and every glass pane over it fifteen
+    // times a second for as long as a song played. With Remove animations on, held too.
+    val still = com.verza.ui.kit.rememberStill() || ambient
+    LaunchedEffect(still) {
         if (still) { time = 40f; return@LaunchedEffect }
         val start = withFrameNanos { it }
-        val step = if (ambient) 66_000_000L else 33_000_000L
         var last = 0L
         while (true) withFrameNanos { t ->
-            if (t - last >= step) { last = t; time = (t - start) / 1e9f * (if (ambient) 0.6f else 1f) }
+            if (t - last >= 33_000_000L) { last = t; time = (t - start) / 1e9f }
         }
     }
     val brush = remember(shader) { object : ShaderBrush() { override fun createShader(size: Size) = shader } }
     val density = LocalDensity.current.density
-    val effect = remember(fluted, density) {
-        val blur = android.graphics.RenderEffect.createBlurEffect(24f * density, 24f * density, Shader.TileMode.CLAMP)
-        // No added white in the flutes: they only shade the colour, so it keeps its saturation.
-        (if (fluted) com.verza.ui.kit.flutes(GroundFlutes.RIB * density, GroundFlutes.BEND, GroundFlutes.SHADE, blur, sheen = 0f) else blur).asComposeRenderEffect()
-    }
-    Box(modifier.fillMaxSize().graphicsLayer { renderEffect = effect; clip = true }.drawBehind {
+    // The flow is a blur, so it's drawn at a quarter of the size and stretched: the same picture for a
+    // sixteenth of the shader's work and the blur's. The flutes go over it at full size, so their seams
+    // stay sharp. (At full size it was four noise lookups a pixel and a 63 px blur, thirty times a second.)
+    val blur = remember(density) { android.graphics.RenderEffect.createBlurEffect(24f * density / SHRINK, 24f * density / SHRINK, Shader.TileMode.CLAMP).asComposeRenderEffect() }
+    // No added white in the flutes: they only shade the colour, so it keeps its saturation.
+    val glass = remember(fluted, density) { if (fluted) com.verza.ui.kit.flutes(GroundFlutes.RIB * density, GroundFlutes.BEND, GroundFlutes.SHADE, null, sheen = 0f).asComposeRenderEffect() else null }
+    Box(modifier.fillMaxSize().graphicsLayer { renderEffect = glass; clip = true }) { Box(Modifier.layout { m, c ->
+        val w = c.maxWidth; val h = c.maxHeight
+        val small = m.measure(androidx.compose.ui.unit.Constraints.fixed(maxOf(1, (w / SHRINK).toInt()), maxOf(1, (h / SHRINK).toInt())))
+        layout(w, h) { small.placeWithLayer(0, 0) { scaleX = w / small.width.toFloat(); scaleY = h / small.height.toFloat(); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); renderEffect = blur; clip = true } }
+    }.drawBehind {
         shader.setFloatUniform("size", size.width, size.height)
         shader.setFloatUniform("time", time * 1.25f)
         shader.setFloatUniform("intensity", 0.9f)
@@ -104,8 +110,11 @@ private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: B
         shader.setFloatUniform("dim", if (vivid) 1f else if (dark) (0.62f - 0.28f * lum) * 0.85f else 0.92f)
         shader.setFloatUniform("veil", if (vivid || dark) 0f else 0.42f + 0.16f * (1f - lum))
         drawRect(brush)
-    })
+    }) }
 }
+
+/** How much smaller the flow is drawn than it's shown. */
+private const val SHRINK = 4f
 
 /**
  * The fluted glass over Now Playing's ground: flutes [RIB] dp wide, bent and shaded so. A 3D cover

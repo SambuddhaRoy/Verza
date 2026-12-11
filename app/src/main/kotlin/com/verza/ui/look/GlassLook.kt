@@ -146,8 +146,8 @@ object GlassLook : Look("soft", "Glass", "Flat pages, fluted glass over them, on
 
     /**
      * Behind every page, the playing song's cover flowing through fluted glass as on Now Playing, but
-     * faint and vignetted into the page's colour, so it tints the page without being looked at. Slower,
-     * and at fifteen frames a second (`ambient`).
+     * faint and vignetted into the page's colour, so it tints the page without being looked at. Held
+     * still (`ambient`), as the desktop holds it, so a page costs nothing while a song plays.
      */
     @Composable override fun Backdrop(modifier: Modifier) {
         val p = LocalPalette.current
