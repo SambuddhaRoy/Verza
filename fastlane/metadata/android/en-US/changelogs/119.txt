@@ -1,0 +1,2 @@
+A cleaner Settings and Now Playing, and a small cover beside each song in albums and playlists.
+Now Playing's background does far less work, and the background behind your pages stays still, so Verza uses less battery while music plays.
