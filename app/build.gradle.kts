@@ -1,8 +1,8 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -16,7 +16,7 @@ val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inpu
 
 android {
     namespace = "com.verza"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         // Same id and key as the old app, so this installs over it and finds its library.
@@ -61,15 +61,6 @@ android {
         }
     }
 
-    applicationVariants.all {
-        val variant = this
-        outputs.all {
-            val out = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
-            val abi = out.filters.find { it.filterType == "ABI" }?.identifier
-            out.outputFileName = "Verza-v${variant.versionName}-${abi ?: "all"}.apk"
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -77,11 +68,28 @@ android {
         // Without this every stream lookup throws below 13 and nothing plays.
         isCoreLibraryDesugaringEnabled = true
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
 }
 
 ksp { arg("room.generateKotlin", "true") }
+
+kotlin {
+    // The expressive components are all still marked experimental.
+    compilerOptions.optIn.addAll("androidx.compose.material3.ExperimentalMaterial3Api", "androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
+}
+
+// The release APKs as they are published: Verza-vX-all.apk and one per ABI. AGP 9 has no way to name
+// an output, so they are renamed once built.
+val apkVersion = android.defaultConfig.versionName
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    val dir = layout.buildDirectory.dir("outputs/apk/release")
+    doLast {
+        dir.get().asFile.listFiles { f -> f.name.startsWith("app-") && f.name.endsWith("-release.apk") }?.forEach { f ->
+            val abi = f.name.removePrefix("app-").removeSuffix("-release.apk").let { if (it == "universal") "all" else it }
+            f.renameTo(File(f.parentFile, "Verza-v$apkVersion-$abi.apk"))
+        }
+    }
+}
 
 // The Nicotine+ core (src/main/python) for Soulseek downloads, data/downloads/Soulseek.kt
 // A Python 3.11 here (`buildPython=` in local.properties) compiles the .py files at build time; without one

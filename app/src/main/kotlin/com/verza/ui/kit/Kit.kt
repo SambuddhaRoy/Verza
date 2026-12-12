@@ -62,6 +62,9 @@ import com.verza.ui.look.LocalLook
  */
 val LocalDockHeight = compositionLocalOf { 0.dp }
 
+/** False in a place kept alive but not showing (the Shell keeps the four tabs composed), so its back handlers stand aside. */
+val LocalShown = compositionLocalOf { true }
+
 /** "recently played" as "Recently played": Apple's sentence case, for words that arrive lowercase. */
 fun String.sentence() = replaceFirstChar { it.titlecase() }
 
@@ -324,11 +327,15 @@ fun Slider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Mo
     val colors = androidx.compose.material3.SliderDefaults.colors(
         thumbColor = Color.White, activeTrackColor = p.accent, inactiveTrackColor = Color(0xFF787880).copy(alpha = if (p.dark) 0.36f else 0.2f),
     )
+    // Material 1.5 takes a drawn thumb and track only through a SliderState. It follows the value given,
+    // except while it's being dragged.
+    val state = androidx.compose.runtime.remember(valueRange) { androidx.compose.material3.SliderState(value, 0, valueRange) }
+    androidx.compose.runtime.SideEffect { if (!state.isDragging && state.value != value) state.value = value }
     androidx.compose.material3.Slider(
-        value = value, onValueChange = onValueChange, modifier = modifier, valueRange = valueRange, colors = colors,
+        state = state, onValueChange = onValueChange, modifier = modifier, colors = colors,
         thumb = { Box(Modifier.size(26.dp).shadow(4.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(Color.White, CircleShape)) },
-        track = { state ->
-            androidx.compose.material3.SliderDefaults.Track(sliderState = state, colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp, modifier = Modifier.height(4.dp))
+        track = { st ->
+            androidx.compose.material3.SliderDefaults.Track(sliderState = st, colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp, modifier = Modifier.height(4.dp))
         },
     )
 }
