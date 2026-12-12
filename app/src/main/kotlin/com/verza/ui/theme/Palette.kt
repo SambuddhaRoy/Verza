@@ -28,6 +28,8 @@ data class Palette(
     val cell: Color,
     /** The page behind inset groups: black, or Apple's light grey. */
     val grouped: Color,
+    /** A look's whole Material colour scheme, when it makes one (Expressive); else one is made from these. */
+    val scheme: androidx.compose.material3.ColorScheme? = null,
 ) {
     val dark: Boolean get() = canvas.luminance() < 0.5f
 

@@ -103,9 +103,9 @@ fun VerzaTheme(swatches: List<Color>, look: Look, font: String, content: @Compos
     val palette by produceState(first, swatches, dark, look) { value = withContext(Dispatchers.Default) { look.palette(swatches, dark) } }
     val context = LocalContext.current
     val face = context.graph.settings.font.flow.collectAsState(initial = font).value
-    val t = remember(face, look) { Fonts.face(face, context).let { (text, display) -> look.type.inFace(text, display) } }
+    val t = remember(face, look) { if (face == "system" && look.ownFaces) look.type else Fonts.face(face, context).let { (text, display) -> look.type.inFace(text, display) } }
     // Material components (dialogs, menus, text buttons) take their colours and type from the look.
-    val scheme = (if (palette.dark) darkColorScheme() else lightColorScheme()).copy(
+    val scheme = palette.scheme ?: (if (palette.dark) darkColorScheme() else lightColorScheme()).copy(
         primary = palette.accent, onPrimary = palette.onAccent,
         background = palette.canvas, onBackground = palette.ink,
         surface = palette.canvas, onSurface = palette.ink, onSurfaceVariant = palette.inkMuted,
@@ -123,7 +123,14 @@ fun VerzaTheme(swatches: List<Color>, look: Look, font: String, content: @Compos
         extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(14.dp),
         large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(28.dp),
     )
-    MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
-        CompositionLocalProvider(LocalPalette provides palette, LocalLook provides look, LocalTypes provides t, content = content)
-    }
+    val inner: @Composable () -> Unit = { CompositionLocalProvider(LocalPalette provides palette, LocalLook provides look, LocalTypes provides t, content = content) }
+    // A flat look is Material 3 Expressive's, its springier motion and Material's own shapes included.
+    // One call either way, so switching looks doesn't rebuild the app under it.
+    MaterialTheme(
+        colorScheme = scheme,
+        motionScheme = if (look.flat) androidx.compose.material3.MotionScheme.expressive() else androidx.compose.material3.MotionScheme.standard(),
+        shapes = if (look.flat) androidx.compose.material3.Shapes() else shapes,
+        typography = typography,
+        content = inner,
+    )
 }

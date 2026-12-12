@@ -8,6 +8,7 @@ import com.verza.ui.kit.Group
 import com.verza.ui.kit.Glassed
 import com.verza.ui.kit.ChromeButton
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -205,6 +206,8 @@ private fun Overview(onSignIn: () -> Unit, onOpen: (Part) -> Unit) {
             NavRow(Part.Devices.icon, Part.Devices.title, paired.size.takeIf { it > 0 }?.let { if (it == 1) paired[0].name else "$it computers" }) { onOpen(Part.Devices) }
         }
         Group(null, Modifier.padding(horizontal = 16.dp)) {
+            DesignRow()
+            Hairline(36.dp)
             FontRow()
             Hairline(36.dp)
             NavRow(Part.Library.icon, Part.Library.title, null) { onOpen(Part.Library) }
@@ -370,6 +373,29 @@ private fun Toggle(title: String, subtitle: String?, setting: Setting<Boolean>) 
     }
 }
 
+/** Glass or Expressive; a tap moves to the next. */
+@Composable
+private fun DesignRow() {
+    val graph = LocalContext.current.graph
+    val scope = rememberCoroutineScope()
+    val p = LocalPalette.current
+    val current = com.verza.ui.look.LocalLook.current
+    val looks = com.verza.ui.look.LOOKS
+    val next = looks[(looks.indexOf(current) + 1) % looks.size]
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { scope.launch { graph.settings.design.set(next.id) } }
+            .semantics(mergeDescendants = true) { stateDescription = current.name },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Palette, null, tint = p.ink, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 12.dp)) {
+            Text("Design", style = Type.RowTitle, color = p.ink)
+            Text(current.note, style = Type.Small, color = p.inkMuted)
+        }
+        Text(current.name, style = Type.RowSubtitle, color = p.accent)
+    }
+}
+
 /**
  * The face: the phone's own (the default), Inter, the system's serif, mono or condensed, or any font
  * file the listener picks. Each choice in the menu is set in itself.
@@ -397,7 +423,7 @@ private fun FontRow() {
                 Text("Font", style = Type.RowTitle, color = p.ink)
                 note?.let { Text(it, style = Type.Small, color = p.inkMuted) }
             }
-            Text(com.verza.ui.look.Fonts.label(choice), style = Type.RowSubtitle, color = p.inkMuted)
+            Text(if (choice == "system" && com.verza.ui.look.LocalLook.current.ownFaces) "The design's own" else com.verza.ui.look.Fonts.label(choice), style = Type.RowSubtitle, color = p.inkMuted)
             Icon(Icons.Rounded.ChevronRight, null, tint = p.inkMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
         }
         androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {

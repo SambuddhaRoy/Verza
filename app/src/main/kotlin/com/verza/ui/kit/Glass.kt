@@ -104,11 +104,15 @@ val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 fun Glassed(ground: Color, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit, glass: @Composable BoxScope.() -> Unit) {
     val layer = rememberGraphicsLayer()
     val backdrop = remember(layer) { Backdrop(layer) }
+    // Nothing shows through a flat look's panes, so nothing is recorded for them. Only the drawing
+    // changes: the content stays the same composition, so switching looks keeps every page as it was.
+    val flat = com.verza.ui.look.LocalLook.current.flat
     Box(modifier) {
         Box(
             Modifier.matchParentSize()
                 .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
                 .drawWithContent {
+                    if (flat) { if (ground.alpha > 0f) drawRect(ground); drawContent(); return@drawWithContent }
                     layer.record {
                         if (ground.alpha > 0f) drawRect(ground)
                         this@drawWithContent.drawContent()
@@ -128,6 +132,7 @@ fun Glassed(ground: Color, modifier: Modifier = Modifier, content: @Composable B
  */
 @Composable
 fun Modifier.glass(shape: Shape, corner: Dp, pressed: Boolean = false, stain: Color? = null, inside: (DrawScope.() -> Unit)? = null): Modifier {
+    if (com.verza.ui.look.LocalLook.current.flat) return tonal(shape, pressed, stain, inside)
     val backdrop = LocalBackdrop.current
     val p = LocalPalette.current
     val clear = LocalClearGlass.current
@@ -161,6 +166,27 @@ fun Modifier.glass(shape: Shape, corner: Dp, pressed: Boolean = false, stain: Co
                 if (stain != null) drawPath(path, stain.copy(alpha = if (p.dark) 0.5f else 0.28f))
                 if (press > 0f) drawPath(path, Color.White.copy(alpha = 0.12f * press))
                 drawPath(path, edge, style = line)
+            }
+        }
+}
+
+/**
+ * A flat look's pane: the scheme's container colour, [stain]ed with the accent's container, that swells
+ * a little under the finger.
+ */
+@Composable
+private fun Modifier.tonal(shape: Shape, pressed: Boolean, stain: Color?, inside: (DrawScope.() -> Unit)?): Modifier {
+    val p = LocalPalette.current
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "press")
+    val ground = if (stain != null) p.scheme?.primaryContainer ?: stain.copy(alpha = 0.3f) else p.surfaceHigh
+    return this
+        .graphicsLayer { val s = 1f + 0.05f * press; scaleX = s; scaleY = s }
+        .drawWithCache {
+            val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+            onDrawBehind {
+                drawPath(path, ground)
+                if (inside != null) clipPath(path) { inside() }
+                if (press > 0f) drawPath(path, p.ink.copy(alpha = 0.1f * press))
             }
         }
 }

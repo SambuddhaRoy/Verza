@@ -25,10 +25,10 @@ import com.verza.ui.theme.artCorner
  * page names itself and its sections, its buttons, how a shelf of covers sits, the dock, and how Now
  * Playing shows the song. LocalLook carries it everywhere, and the pages are drawn through it.
  *
- * There is one now, Glass (GlassLook.kt), and the defaults here are its. There were fourteen (2.5.0's
- * history has them), then two; Gen Z went at 2.6.1, at 2.7.0 Liquid glass became Soft glass, and at
- * 2.8.0 Soft glass lost its soft material and became Glass. The seam stays: a second look is one
- * object again.
+ * There are two: Glass (GlassLook.kt), whose defaults these are, and Expressive (ExpressiveLook.kt),
+ * Material 3 Expressive with faces of its own, chosen in Settings > Look > Design. There were fourteen
+ * (2.5.0's history has them), then two; Gen Z went at 2.6.1, at 2.7.0 Liquid glass became Soft glass,
+ * and at 2.8.0 Soft glass lost its soft material and became Glass.
  */
 
 /** The text styles a look sets. */
@@ -105,6 +105,12 @@ abstract class Look(val id: String, val name: String, val note: String) {
     /** Lists soften into the status bar and under the dock, as content does under glass. */
     open val edgeFade: Boolean = true
 
+    /** No glass: what floats over the pages is a flat tonal pane, and nothing is recorded to show through it. */
+    open val flat: Boolean = false
+
+    /** The look's type has faces of its own, kept while Settings > Look > Font is left on its default. */
+    open val ownFaces: Boolean = false
+
     // The pages.
 
     /** The ground under every page, the whole screen. */
@@ -162,7 +168,10 @@ abstract class Look(val id: String, val name: String, val note: String) {
 val LocalLook = staticCompositionLocalOf<Look> { GlassLook }
 
 /** The look for Settings > Look > Design ([com.verza.data.Settings.design]). */
-fun lookFor(id: String): Look = GlassLook
+fun lookFor(id: String): Look = if (id == ExpressiveLook.id) ExpressiveLook else GlassLook
+
+/** What Settings > Look > Design offers. */
+val LOOKS: List<Look> get() = listOf(GlassLook, ExpressiveLook)
 
 /** An offset that's [x] and [y] dp, for the look files' drawing. */
 internal fun DrawScope.dp(x: Float, y: Float) = Offset(x * density, y * density)

@@ -161,9 +161,9 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
     // flies on its own then.
     val deepOn by graph.settings.deepCovers.flow.collectAsState(initial = false)
     val modelReady = graph.deep.model.collectAsState().value == com.verza.data.deep.Deep.Model.Ready
-    val scene by produceState<com.verza.data.deep.Scene?>(null, art, deepOn, modelReady) {
+    val scene by produceState<com.verza.data.deep.Scene?>(null, art, deepOn, modelReady, look) {
         value = null
-        if (deepOn && modelReady && art != null && android.os.Build.VERSION.SDK_INT >= 33) value = graph.deep.scene(art)
+        if (deepOn && modelReady && art != null && !look.flat && android.os.Build.VERSION.SDK_INT >= 33) value = graph.deep.scene(art)
     }
     val spot = remember { CoverSpot() }
     val deep = scene != null && flick.fly.value == 0f && flick.label == null
