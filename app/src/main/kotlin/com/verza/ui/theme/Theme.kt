@@ -115,7 +115,7 @@ fun VerzaTheme(swatches: List<Color>, look: Look, font: String, content: @Compos
         surfaceTint = Color.Transparent,
         outline = palette.line,
     )
-    val typography = androidx.compose.material3.Typography().copy(
+    val typography = look.scale?.takeIf { face == "system" } ?: androidx.compose.material3.Typography().copy(
         headlineSmall = t.section, titleLarge = t.headline.copy(fontSize = 20.sp, lineHeight = 25.sp), titleMedium = t.headline,
         bodyLarge = t.rowTitle, bodyMedium = t.body, bodySmall = t.small, labelLarge = t.headline,
     )
@@ -123,12 +123,13 @@ fun VerzaTheme(swatches: List<Color>, look: Look, font: String, content: @Compos
         extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(14.dp),
         large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(28.dp),
     )
+    val still = com.verza.ui.kit.rememberStill()
     val inner: @Composable () -> Unit = { CompositionLocalProvider(LocalPalette provides palette, LocalLook provides look, LocalTypes provides t, content = content) }
     // A flat look is Material 3 Expressive's, its springier motion and Material's own shapes included.
     // One call either way, so switching looks doesn't rebuild the app under it.
     MaterialTheme(
         colorScheme = scheme,
-        motionScheme = if (look.flat) androidx.compose.material3.MotionScheme.expressive() else androidx.compose.material3.MotionScheme.standard(),
+        motionScheme = if (still) Still else if (look.flat) androidx.compose.material3.MotionScheme.expressive() else androidx.compose.material3.MotionScheme.standard(),
         shapes = if (look.flat) androidx.compose.material3.Shapes() else shapes,
         typography = typography,
         content = inner,
@@ -144,3 +145,13 @@ fun MediaTheme(palette: Palette, clearGlass: Boolean = false, content: @Composab
     MaterialTheme(colorScheme = palette.scheme ?: MaterialTheme.colorScheme) {
         CompositionLocalProvider(LocalPalette provides palette, com.verza.ui.kit.LocalClearGlass provides clearGlass, content = content)
     }
+
+/** With animations off, Material's components move at once: no springs, and so no shape morphing either. */
+private object Still : androidx.compose.material3.MotionScheme {
+    override fun <T> defaultSpatialSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> = androidx.compose.animation.core.snap()
+    override fun <T> fastSpatialSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> = androidx.compose.animation.core.snap()
+    override fun <T> slowSpatialSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> = androidx.compose.animation.core.snap()
+    override fun <T> defaultEffectsSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> = androidx.compose.animation.core.snap()
+    override fun <T> fastEffectsSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> = androidx.compose.animation.core.snap()
+    override fun <T> slowEffectsSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> = androidx.compose.animation.core.snap()
+}

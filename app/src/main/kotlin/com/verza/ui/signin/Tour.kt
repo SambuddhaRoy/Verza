@@ -44,15 +44,12 @@ import com.verza.ui.theme.LocalPalette
 import com.verza.ui.theme.Type
 
 /** Bump with new steps for the next release that has something worth walking through. */
-const val TOUR = 27
+const val TOUR = 28
 
 private class Step(val title: String, val text: String, @DrawableRes val dark: Int, @DrawableRes val light: Int)
 
-// 3D covers need Android 13 (data/deep).
-private val Steps = listOfNotNull(
-    if (android.os.Build.VERSION.SDK_INT < 33) null else
-        Step("3D covers", "Some album covers now move in 3D. Tilt your phone in Now Playing and look around.", R.drawable.tour_depth_dark, R.drawable.tour_depth_light),
-    Step("A cleaner look", "Simple glass buttons, bold type and more room for the cover.", R.drawable.tour_keys_dark, R.drawable.tour_keys_light),
+private val Steps = listOf(
+    Step("Try a new design", "Switch to Expressive in Settings for your wallpaper's colours, playful shapes and livelier motion.", R.drawable.tour_expressive_dark, R.drawable.tour_expressive_light),
 )
 
 /** A picture of the app itself, in the theme on show, over a step of the welcome or the tour. */
@@ -90,8 +87,8 @@ fun Tour(onDone: () -> Unit) {
             }
         }
         Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Word(if (last) "done" else "next", p.accent) { if (last) onDone() else i++ }
-            if (!last) Word("skip", onClick = onDone)
+            Word(if (last) "Done" else "Next", p.accent) { if (last) onDone() else i++ }
+            if (!last) Word("Skip", onClick = onDone)
         }
     }
 }

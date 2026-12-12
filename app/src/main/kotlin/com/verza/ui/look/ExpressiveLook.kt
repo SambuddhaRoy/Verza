@@ -39,7 +39,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
@@ -116,7 +118,6 @@ import com.verza.ui.kit.enterTween
 import com.verza.ui.kit.exitTween
 import com.verza.ui.kit.popOn
 import com.verza.ui.kit.settle
-import com.verza.ui.kit.squish
 import com.verza.ui.theme.LocalPalette
 import com.verza.ui.theme.Palette
 import com.verza.ui.theme.Type
@@ -135,19 +136,17 @@ import kotlin.math.sin
  *   Now Playing's hero cover, full for keys); the abstract shapes kept to imagery, each with one
  *   meaning: an artist is a 12-sided cookie, a mix keeps its own shape everywhere, the mini player's
  *   cover morphs from a circle to a cookie while it plays. Morphs are off with animations off.
- * - Type: the brand face (Ribes Black) on display and headline roles only, the plain one (Apfel
- *   Grotezk) for titles, body and labels, at the M3 scale's sizes; the emphasized (bold) style marks
- *   the primary button and the selected tab.
+ * - Type: Material's whole scale (sizes, line heights, weights, tracking) in Google Sans Flex, Material 3
+ *   Expressive's own face; the emphasized styles mark the primary button and the selected tab.
  * - Motion: the expressive scheme's springs, spatial for what moves or changes shape, effects for
  *   colour and fades; Now Playing grows out of the mini player (a container transform).
  * - Elevation is tonal: no shadows, surface containers for what floats. Icons are Rounded, filled
  *   where selected and outlined where not. Spacing on the 8 dp scale (20 dp, 2.5x, for the margin the
  *   rest of the app's lists use).
  *
- * Ribes and Apfel are Collletttivo's (OFL, licences in assets/licenses). Picking a font in Settings
- * replaces both.
+ * Google Sans Flex is OFL (licence in assets/licenses). Picking a font in Settings replaces it.
  */
-object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colours, playful shapes, big type") {
+object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colours, playful shapes, livelier motion") {
     /** Material's own violet: the source with no cover, and the static baseline's primary. */
     private val Violet = Color(0xFF6750A4)
 
@@ -194,25 +193,41 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
 
     override fun nowPlaying(page: Palette) = page.media ?: page
 
-    private val DisplayFace = FontFamily(Font(R.font.ribes_black, FontWeight.Black))
-    private val TextFace = FontFamily(Font(R.font.apfel_grotezk, FontWeight.Normal), Font(R.font.apfel_grotezk_fett, FontWeight.Bold))
+    private val DisplayFace = Fonts.GoogleSansDisplay
+    private val TextFace = Fonts.GoogleSansText
 
-    /** A style from the M3 scale (its size and line height kept) in one of the two faces. */
-    private fun TextStyle.on(face: FontFamily, weight: FontWeight, tracking: TextUnit = 0.sp) =
-        copy(fontFamily = face, fontWeight = weight, letterSpacing = tracking)
-
-    private val Scale = Typography()
+    /**
+     * Material's type scale, all thirty styles at their own sizes, line heights, weights and tracking, in
+     * Google Sans Flex: the brand typeface (display, headline) at its display optical size, the plain one
+     * (title, body, label) at its text size.
+     */
+    override val scale: Typography = Typography().let { s ->
+        fun TextStyle.brand() = copy(fontFamily = DisplayFace)
+        fun TextStyle.plain() = copy(fontFamily = TextFace)
+        Typography(
+            displayLarge = s.displayLarge.brand(), displayMedium = s.displayMedium.brand(), displaySmall = s.displaySmall.brand(),
+            headlineLarge = s.headlineLarge.brand(), headlineMedium = s.headlineMedium.brand(), headlineSmall = s.headlineSmall.brand(),
+            titleLarge = s.titleLarge.plain(), titleMedium = s.titleMedium.plain(), titleSmall = s.titleSmall.plain(),
+            bodyLarge = s.bodyLarge.plain(), bodyMedium = s.bodyMedium.plain(), bodySmall = s.bodySmall.plain(),
+            labelLarge = s.labelLarge.plain(), labelMedium = s.labelMedium.plain(), labelSmall = s.labelSmall.plain(),
+            displayLargeEmphasized = s.displayLargeEmphasized.brand(), displayMediumEmphasized = s.displayMediumEmphasized.brand(), displaySmallEmphasized = s.displaySmallEmphasized.brand(),
+            headlineLargeEmphasized = s.headlineLargeEmphasized.brand(), headlineMediumEmphasized = s.headlineMediumEmphasized.brand(), headlineSmallEmphasized = s.headlineSmallEmphasized.brand(),
+            titleLargeEmphasized = s.titleLargeEmphasized.plain(), titleMediumEmphasized = s.titleMediumEmphasized.plain(), titleSmallEmphasized = s.titleSmallEmphasized.plain(),
+            bodyLargeEmphasized = s.bodyLargeEmphasized.plain(), bodyMediumEmphasized = s.bodyMediumEmphasized.plain(), bodySmallEmphasized = s.bodySmallEmphasized.plain(),
+            labelLargeEmphasized = s.labelLargeEmphasized.plain(), labelMediumEmphasized = s.labelMediumEmphasized.plain(), labelSmallEmphasized = s.labelSmallEmphasized.plain(),
+        )
+    }
 
     override val type = Types(
-        masthead = Scale.displaySmall.on(DisplayFace, FontWeight.Black, (-0.01).em),
-        section = Scale.titleLarge.on(TextFace, FontWeight.Bold),
-        title = Scale.headlineLarge.on(DisplayFace, FontWeight.Black, (-0.01).em),
-        headline = Scale.titleMedium.on(TextFace, FontWeight.Bold),
-        rowTitle = Scale.bodyLarge.on(TextFace, FontWeight.Normal),
-        rowSubtitle = Scale.bodyMedium.on(TextFace, FontWeight.Normal),
-        body = Scale.bodyLarge.on(TextFace, FontWeight.Normal),
-        small = Scale.bodySmall.on(TextFace, FontWeight.Normal).copy(fontFeatureSettings = "tnum"),
-        tab = Scale.labelMedium.on(TextFace, FontWeight.Normal),
+        masthead = scale.displaySmall,
+        section = scale.headlineSmall,
+        title = scale.headlineLarge,
+        headline = scale.titleMedium,
+        rowTitle = scale.bodyLarge,
+        rowSubtitle = scale.bodyMedium,
+        body = scale.bodyLarge,
+        small = scale.bodySmall.copy(fontFeatureSettings = "tnum"),
+        tab = scale.labelMedium,
     )
 
     @Composable override fun Masthead(title: String, modifier: Modifier, dateline: String?, trailing: (@Composable () -> Unit)?) {
@@ -241,7 +256,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
         val height = ButtonDefaults.MediumContainerHeight
         val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
             if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.MediumIconSize)); Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing)) }
-            Text(text, style = Type.Headline.copy(fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(case.of(text), style = if (primary) Type.Headline.copy(fontWeight = scale.titleMediumEmphasized.fontWeight) else Type.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val press = { tick(); onClick() }
         val m = modifier.heightIn(min = height)
@@ -268,7 +283,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
                 val source = remember { MutableInteractionSource() }
                 val align = if (artist) TextAlign.Center else TextAlign.Start
                 Column(
-                    Modifier.width(156.dp).squish(source, 0.95f).clip(RoundedCornerShape(12.dp)).clickable(source, ripple(), onClick = cardAction(card, onOpen)),
+                    Modifier.width(156.dp).clip(RoundedCornerShape(12.dp)).clickable(source, ripple(), onClick = cardAction(card, onOpen)),
                     horizontalAlignment = if (artist) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
                     AsyncImage(card.art?.let { artAt(it, 544) }, null, contentScale = ContentScale.Crop,
@@ -298,7 +313,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
                     ShortNavigationBarItem(
                         selected = on, onClick = { if (!on) tick(); state.go(tab.route) },
                         icon = { Icon(if (on) tab.icon else tab.idle ?: tab.icon, null) },
-                        label = { Text(tab.label, style = Type.Tab.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)) },
+                        label = { Text(tab.label, style = if (on) Type.Tab.copy(fontWeight = scale.labelMediumEmphasized.fontWeight) else Type.Tab) },
                     )
                 }
             }
@@ -319,7 +334,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
             Column(
                 Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth()
                     .onGloballyPositioned { at.rect = it.boundsInRoot() }
-                    .squish(source, 0.98f).clip(RoundedCornerShape(28.dp)).background(c.secondaryContainer)
+                    .clip(RoundedCornerShape(28.dp)).background(c.secondaryContainer)
                     .clickable(source, ripple(), onClick = onOpen).semantics { contentDescription = "Now playing: ${song.title}" },
             ) {
                 Row(Modifier.height(60.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -362,19 +377,17 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
             modifier = Modifier.size(side).graphicsLayer { scaleX = rest; scaleY = rest }.clip(RoundedCornerShape(48.dp)).background(LocalPalette.current.surfaceHigh))
     }
 
-    /** A large icon button (96 dp): round while paused, squaring off while it plays, as Material's toggles do. */
+    /** Material's large toggle icon button (96 dp): round while paused, square while it plays, squeezed while pressed. */
     @Composable override fun PlayButton(playing: Boolean, onClick: () -> Unit) {
         val p = LocalPalette.current
-        val still = com.verza.ui.kit.rememberStill()
-        val corner by animateDpAsState(if (playing) 28.dp else 48.dp, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner")
-        val source = remember { MutableInteractionSource() }
         val tick = com.verza.ui.kit.rememberTick()
-        Box(
-            Modifier.size(96.dp).squish(source, 0.92f).clip(RoundedCornerShape(corner)).background(p.accent)
-                .clickable(source, ripple(color = p.onAccent)) { tick(); onClick() }.semantics { role = Role.Button },
-            contentAlignment = Alignment.Center,
+        FilledIconToggleButton(
+            checked = playing, onCheckedChange = { tick(); onClick() },
+            modifier = Modifier.size(IconButtonDefaults.largeContainerSize()),
+            shapes = IconButtonDefaults.toggleableShapes(IconButtonDefaults.largeRoundShape, IconButtonDefaults.largePressedShape, IconButtonDefaults.largeSquareShape),
+            colors = IconButtonDefaults.filledIconToggleButtonColors(containerColor = p.accent, contentColor = p.onAccent, checkedContainerColor = p.accent, checkedContentColor = p.onAccent),
         ) {
-            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", tint = p.onAccent, modifier = Modifier.size(40.dp).popOn(playing, 0.86f, com.verza.ui.kit.give()))
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(IconButtonDefaults.largeIconSize))
         }
     }
 

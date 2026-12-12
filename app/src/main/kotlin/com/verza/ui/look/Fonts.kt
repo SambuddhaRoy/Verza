@@ -35,6 +35,14 @@ object Fonts {
     val InterText = family(R.font.inter_variable, 400, 500, 600, 700) { arrayOf(FontVariation.Setting("opsz", 14f)) }
     val InterDisplay = family(R.font.inter_variable, 400, 500, 600, 700, 800, 900) { arrayOf(FontVariation.Setting("opsz", 32f)) }
 
+    /**
+     * Material 3 Expressive's own face (Google's, OFL), cut to upright at normal width, 400 to 700. Its
+     * optical size set for the size it's drawn at, as Material asks of a variable face: 14 for text, 36
+     * for display and headline styles.
+     */
+    val GoogleSansText = family(R.font.google_sans_flex, 400, 500, 600, 700) { arrayOf(FontVariation.Setting("opsz", 14f)) }
+    val GoogleSansDisplay = family(R.font.google_sans_flex, 400, 500, 600, 700) { arrayOf(FontVariation.Setting("opsz", 36f)) }
+
     /** What Settings > Look > Font offers, besides a file. */
     val CHOICES = listOf("system" to "System", "inter" to "Inter", "serif" to "Serif", "mono" to "Monospace", "condensed" to "Condensed")
 

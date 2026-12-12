@@ -1,8 +1,11 @@
-Copyright © 2023, Collletttivo (https://www.collletttivo.it/ | collletttivo@gmail.com)
+Google Sans Flex, upright at normal width (the slant and width axes fixed, weights 400 to 700), from https://github.com/google/fonts/tree/main/ofl/googlesansflex.
+"Google", "Google Sans" and "Google Sans Flex" are trademarks of Google LLC. This app is not affiliated with or sponsored by Google.
+
+Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://scripts.sil.org/OFL
+https://openfontlicense.org
 
 
 -----------------------------------------------------------

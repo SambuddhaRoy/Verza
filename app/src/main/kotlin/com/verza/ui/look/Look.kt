@@ -116,6 +116,9 @@ abstract class Look(val id: String, val name: String, val note: String) {
     /** The look's type has faces of its own, kept while Settings > Look > Font is left on its default. */
     open val ownFaces: Boolean = false
 
+    /** Material's type scale in the look's own faces, for Material's components; null to build it from [type]. */
+    open val scale: androidx.compose.material3.Typography? = null
+
     // The pages.
 
     /** The ground under every page, the whole screen. */
