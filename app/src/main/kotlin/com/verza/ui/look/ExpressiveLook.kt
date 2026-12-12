@@ -1,8 +1,12 @@
 package com.verza.ui.look
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,42 +32,58 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarDefaults
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.ripple
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -75,10 +95,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.toPath
 import coil3.compose.AsyncImage
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
@@ -87,10 +112,8 @@ import com.verza.R
 import com.verza.data.Section
 import com.verza.data.artAt
 import com.verza.playback.NowPlaying
-import com.verza.ui.kit.Cover
 import com.verza.ui.kit.enterTween
 import com.verza.ui.kit.exitTween
-import com.verza.ui.kit.give
 import com.verza.ui.kit.popOn
 import com.verza.ui.kit.settle
 import com.verza.ui.kit.squish
@@ -101,33 +124,64 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Expressive: Material 3 Expressive, as Verza Lite wears it, louder. Tonal colour made from the playing
- * cover (materialkolor's Vibrant scheme, so a grey cover still gets colour), flat panes where Glass has
- * glass, buttons that change shape under the finger, mixes cut into Material's cookie and clover shapes,
- * a play key that squares up while it plays, and a wavy line for how far in the song is.
+ * Expressive: Material 3 Expressive, after m3.material.io's Styles (read December 2026), louder in its
+ * type. What follows from the guidelines:
  *
- * Its faces are Collletttivo's (OFL, licences in assets/licenses): Ribes Black, round and chunky, names
- * every page, section and song; Apfel Grotezk is the text. Picking a font in Settings replaces both.
+ * - Colour, two schemes and no more on a screen. The pages wear the user's own (the wallpaper's on
+ *   Android 12 and up, Material's baseline before), and what sits by the playing cover (Now Playing,
+ *   Lyrics, the mini player) a scheme made from the cover, since content-based colour belongs next to
+ *   its source. Both follow the system's contrast setting. Roles are used as paired: on-X on X only.
+ * - Shape from the corner scale (12 for small covers, 28 for large ones and the mini player, 48 for
+ *   Now Playing's hero cover, full for keys); the abstract shapes kept to imagery, each with one
+ *   meaning: an artist is a 12-sided cookie, a mix keeps its own shape everywhere, the mini player's
+ *   cover morphs from a circle to a cookie while it plays. Morphs are off with animations off.
+ * - Type: the brand face (Ribes Black) on display and headline roles only, the plain one (Apfel
+ *   Grotezk) for titles, body and labels, at the M3 scale's sizes; the emphasized (bold) style marks
+ *   the primary button and the selected tab.
+ * - Motion: the expressive scheme's springs, spatial for what moves or changes shape, effects for
+ *   colour and fades; Now Playing grows out of the mini player (a container transform).
+ * - Elevation is tonal: no shadows, surface containers for what floats. Icons are Rounded, filled
+ *   where selected and outlined where not. Spacing on the 8 dp scale (20 dp, 2.5x, for the margin the
+ *   rest of the app's lists use).
+ *
+ * Ribes and Apfel are Collletttivo's (OFL, licences in assets/licenses). Picking a font in Settings
+ * replaces both.
  */
-object ExpressiveLook : Look("expressive", "Expressive", "Bold colour from the cover, playful shapes, big type") {
-    /** Material's own violet, for when nothing's playing or the cover has no colour. */
+object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colours, playful shapes, big type") {
+    /** Material's own violet: the source with no cover, and the static baseline's primary. */
     private val Violet = Color(0xFF6750A4)
 
-    override fun palette(swatches: List<Color>, dark: Boolean): Palette {
-        val hsv = FloatArray(3)
-        val vivid = swatches.maxByOrNull {
-            android.graphics.Color.colorToHSV(it.toArgb(), hsv); hsv[1] * (0.4f + hsv[2])
-        }?.takeIf { android.graphics.Color.colorToHSV(it.toArgb(), hsv); hsv[1] > 0.12f }
-        val c = dynamicColorScheme(seedColor = vivid ?: Violet, isDark = dark, style = PaletteStyle.Vibrant, specVersion = ColorSpec.SpecVersion.SPEC_2025)
-        return Palette(
-            canvas = c.surface, ink = c.onSurface, inkMuted = c.onSurfaceVariant,
-            accent = c.primary, onAccent = c.onPrimary,
-            surface = c.surfaceContainer, surfaceHigh = c.surfaceContainerHighest,
-            line = c.outlineVariant, fill = c.secondaryContainer,
-            cell = c.surfaceContainerHigh, grouped = c.surface,
-            scheme = c,
-        )
+    override fun palette(swatches: List<Color>, dark: Boolean): Palette =
+        paletteOf(baseline(dark), media = coverScheme(swatches, dark, 0.0)?.let { paletteOf(it) })
+
+    override fun palette(swatches: List<Color>, dark: Boolean, context: android.content.Context): Palette {
+        // Standard 0, medium 0.5, high 1: Android 14's own setting, which the system's schemes already follow.
+        val contrast = if (Build.VERSION.SDK_INT >= 34) context.getSystemService(android.app.UiModeManager::class.java).contrast.toDouble() else 0.0
+        val page = if (Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) else baseline(dark)
+        return paletteOf(page, media = coverScheme(swatches, dark, contrast)?.let { paletteOf(it) })
     }
+
+    private fun baseline(dark: Boolean) = if (dark) darkColorScheme() else lightColorScheme()
+
+    /**
+     * The cover's scheme, or null with no colourful cover (then the pages' serves). Fidelity keeps the
+     * source's own tone where contrast allows, so the screen looks like the record.
+     */
+    private fun coverScheme(swatches: List<Color>, dark: Boolean, contrast: Double): ColorScheme? {
+        val hsv = FloatArray(3)
+        fun hsvOf(c: Color) = hsv.also { android.graphics.Color.colorToHSV(c.toArgb(), it) }
+        val vivid = swatches.maxByOrNull { hsvOf(it).let { h -> h[1] * (0.4f + h[2]) } }?.takeIf { hsvOf(it)[1] > 0.12f } ?: return null
+        return dynamicColorScheme(seedColor = vivid, isDark = dark, style = PaletteStyle.Fidelity, contrastLevel = contrast, specVersion = ColorSpec.SpecVersion.SPEC_2025)
+    }
+
+    private fun paletteOf(c: ColorScheme, media: Palette? = null) = Palette(
+        canvas = c.surface, ink = c.onSurface, inkMuted = c.onSurfaceVariant,
+        accent = c.primary, onAccent = c.onPrimary,
+        surface = c.surfaceContainer, surfaceHigh = c.surfaceContainerHighest,
+        line = c.outlineVariant, fill = c.secondaryContainer,
+        cell = c.surfaceContainerHigh, grouped = c.surface,
+        scheme = c, media = media,
+    )
 
     override val flat = true
     override val ownFaces = true
@@ -138,28 +192,34 @@ object ExpressiveLook : Look("expressive", "Expressive", "Bold colour from the c
 
     override fun dockHeight(playing: Boolean): Dp = 80.dp + (if (playing) 72.dp else 0.dp)
 
-    override fun nowPlaying(page: Palette) = page
+    override fun nowPlaying(page: Palette) = page.media ?: page
 
     private val DisplayFace = FontFamily(Font(R.font.ribes_black, FontWeight.Black))
     private val TextFace = FontFamily(Font(R.font.apfel_grotezk, FontWeight.Normal), Font(R.font.apfel_grotezk_fett, FontWeight.Bold))
 
+    /** A style from the M3 scale (its size and line height kept) in one of the two faces. */
+    private fun TextStyle.on(face: FontFamily, weight: FontWeight, tracking: TextUnit = 0.sp) =
+        copy(fontFamily = face, fontWeight = weight, letterSpacing = tracking)
+
+    private val Scale = Typography()
+
     override val type = Types(
-        masthead = TextStyle(fontFamily = DisplayFace, fontWeight = FontWeight.Black, fontSize = 44.sp, lineHeight = 50.sp, letterSpacing = (-0.01).em),
-        section = TextStyle(fontFamily = DisplayFace, fontWeight = FontWeight.Black, fontSize = 23.sp, lineHeight = 29.sp),
-        title = TextStyle(fontFamily = DisplayFace, fontWeight = FontWeight.Black, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.01).em),
-        headline = TextStyle(fontFamily = TextFace, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp),
-        rowTitle = TextStyle(fontFamily = TextFace, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp),
-        rowSubtitle = TextStyle(fontFamily = TextFace, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 19.sp),
-        body = TextStyle(fontFamily = TextFace, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp),
-        small = TextStyle(fontFamily = TextFace, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum"),
-        tab = TextStyle(fontFamily = TextFace, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 15.sp),
+        masthead = Scale.displaySmall.on(DisplayFace, FontWeight.Black, (-0.01).em),
+        section = Scale.titleLarge.on(TextFace, FontWeight.Bold),
+        title = Scale.headlineLarge.on(DisplayFace, FontWeight.Black, (-0.01).em),
+        headline = Scale.titleMedium.on(TextFace, FontWeight.Bold),
+        rowTitle = Scale.bodyLarge.on(TextFace, FontWeight.Normal),
+        rowSubtitle = Scale.bodyMedium.on(TextFace, FontWeight.Normal),
+        body = Scale.bodyLarge.on(TextFace, FontWeight.Normal),
+        small = Scale.bodySmall.on(TextFace, FontWeight.Normal).copy(fontFeatureSettings = "tnum"),
+        tab = Scale.labelMedium.on(TextFace, FontWeight.Normal),
     )
 
     @Composable override fun Masthead(title: String, modifier: Modifier, dateline: String?, trailing: (@Composable () -> Unit)?) {
         val p = LocalPalette.current
-        Row(modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+        Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                if (dateline != null) Text(dateline, style = Type.Headline.copy(fontSize = 15.sp), color = p.accent)
+                if (dateline != null) Text(dateline, style = Type.Headline, color = p.accent)
                 Text(case.of(title), style = Type.Masthead, color = p.ink, modifier = Modifier.semantics { heading() })
             }
             trailing?.invoke()
@@ -168,70 +228,77 @@ object ExpressiveLook : Look("expressive", "Expressive", "Bold colour from the c
 
     @Composable override fun SectionTitle(text: String, modifier: Modifier) {
         Text(case.of(text), style = Type.Section, color = LocalPalette.current.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = modifier.padding(top = 28.dp, bottom = 12.dp).semantics { heading() })
+            modifier = modifier.padding(top = 24.dp, bottom = 12.dp).semantics { heading() })
     }
 
-    /** Material's buttons, which round off further under the finger; the one to press filled, the rest tonal. */
+    /**
+     * Material's medium buttons (56 dp), which square off under the finger. The one to press is filled
+     * with its words emphasized; the rest are tonal.
+     */
     @Composable override fun Button(text: String, color: Color, modifier: Modifier, icon: ImageVector?, enabled: Boolean, onClick: () -> Unit) {
         val tick = com.verza.ui.kit.rememberTick()
+        val primary = color == LocalPalette.current.accent
+        val height = ButtonDefaults.MediumContainerHeight
         val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-            if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
-            Text(text, style = Type.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.MediumIconSize)); Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing)) }
+            Text(text, style = Type.Headline.copy(fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val press = { tick(); onClick() }
-        val m = modifier.heightIn(min = 52.dp)
-        if (color == LocalPalette.current.accent) Button(onClick = press, shapes = ButtonDefaults.shapes(), modifier = m, enabled = enabled, contentPadding = PaddingValues(horizontal = 24.dp), content = content)
-        else FilledTonalButton(onClick = press, shapes = ButtonDefaults.shapes(), modifier = m, enabled = enabled, contentPadding = PaddingValues(horizontal = 24.dp), content = content)
+        val m = modifier.heightIn(min = height)
+        if (primary) Button(onClick = press, shapes = ButtonDefaults.shapesFor(height), modifier = m, enabled = enabled, contentPadding = ButtonDefaults.MediumContentPadding, content = content)
+        else FilledTonalButton(onClick = press, shapes = ButtonDefaults.shapesFor(height), modifier = m, enabled = enabled, contentPadding = ButtonDefaults.MediumContentPadding, content = content)
     }
 
     /** Lists sit on the page with room between rows, not lines. */
     @Composable override fun Divider(start: Dp) = Spacer(Modifier.height(2.dp))
 
-    /** Covers across; mixes cut into Material's shapes, artists into a cookie. */
+    /** Covers across; an artist cut into a cookie, a mix into its own shape (the same one wherever it shows). */
     @Composable override fun Shelf(section: Section, onOpen: (String) -> Unit) {
         val p = LocalPalette.current
         val cookie = MaterialShapes.Cookie12Sided.toShape()
         val mixShapes = MixPolygons.map { it.toShape() }
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            itemsIndexed(section.cards, key = { i, _ -> i }) { i, card ->
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            itemsIndexed(section.cards, key = { i, _ -> i }) { _, card ->
                 val artist = card.page?.startsWith("UC") == true
                 val shape = when {
                     artist -> cookie
-                    card.page?.startsWith("mix:") == true -> mixShapes[i % mixShapes.size]
+                    card.page?.startsWith("mix:") == true -> mixShapes[Math.floorMod(card.page.hashCode(), mixShapes.size)]
                     else -> cover(156.dp)
                 }
                 val source = remember { MutableInteractionSource() }
                 val align = if (artist) TextAlign.Center else TextAlign.Start
                 Column(
-                    Modifier.width(156.dp).squish(source, 0.95f).clickable(source, null, onClick = cardAction(card, onOpen)),
+                    Modifier.width(156.dp).squish(source, 0.95f).clip(RoundedCornerShape(12.dp)).clickable(source, ripple(), onClick = cardAction(card, onOpen)),
                     horizontalAlignment = if (artist) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
                     AsyncImage(card.art?.let { artAt(it, 544) }, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(156.dp).clip(shape).background(p.scheme?.primaryContainer ?: p.surfaceHigh))
-                    Text(cardTitle(card), style = Type.Headline.copy(fontSize = 15.sp, lineHeight = 20.sp), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align, modifier = Modifier.padding(top = 10.dp))
-                    Text(card.subtitle.substringBefore(" • "), style = Type.Small, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
+                        modifier = Modifier.size(156.dp).clip(shape).background(p.scheme?.surfaceContainerHighest ?: p.surfaceHigh))
+                    Text(cardTitle(card), style = Type.Headline, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align, modifier = Modifier.padding(top = 8.dp))
+                    Text(card.subtitle.substringBefore(" • "), style = Type.RowSubtitle, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
                 }
             }
         }
     }
 
-    /** The playing song on a tonal card over Material's short navigation bar. */
+    /** The playing song on a card in the cover's colours, over Material's short navigation bar. */
     @Composable override fun Dock(state: DockState, modifier: Modifier) {
         val p = LocalPalette.current
+        val motion = MaterialTheme.motionScheme
         val tick = com.verza.ui.kit.rememberTick(android.view.HapticFeedbackConstants.CLOCK_TICK)
         Column(modifier.fillMaxWidth()) {
-            state.downloads?.let { DownloadsLine(it, p.accent) }
+            state.downloads?.let { DownloadsLine(it, p.inkMuted) }
             AnimatedVisibility(
                 state.now.song != null,
-                enter = expandVertically(settle(), expandFrom = Alignment.Bottom) + fadeIn(enterTween()),
-                exit = shrinkVertically(settle()) + fadeOut(exitTween()),
+                enter = expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Bottom) + fadeIn(motion.defaultEffectsSpec()),
+                exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
             ) { MiniPlayer(state.now, state.openPlayer) }
             ShortNavigationBar(containerColor = p.surface) {
                 for (tab in state.tabs) {
                     val on = tab.route == state.current
                     ShortNavigationBarItem(
                         selected = on, onClick = { if (!on) tick(); state.go(tab.route) },
-                        icon = { Icon(tab.icon, null) }, label = { Text(tab.label, style = Type.Tab) },
+                        icon = { Icon(if (on) tab.icon else tab.idle ?: tab.icon, null) },
+                        label = { Text(tab.label, style = Type.Tab.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)) },
                     )
                 }
             }
@@ -240,41 +307,49 @@ object ExpressiveLook : Look("expressive", "Expressive", "Bold colour from the c
 
     @Composable private fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
         val song = now.song ?: return
-        val p = LocalPalette.current
+        val media = LocalPalette.current.let { it.media ?: it }
+        val c = media.scheme ?: MaterialTheme.colorScheme
         val played by playedFraction(now)
-        val cookie = MaterialShapes.Cookie9Sided.toShape()
+        val still = com.verza.ui.kit.rememberStill()
+        val at = LocalMiniPlayerAt.current
+        // Round while paused; playing, it turns into a cookie (a state change, which is what a morph is for).
+        val morph = animateFloatAsState(if (now.playing) 1f else 0f, if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "morph")
         val source = remember { MutableInteractionSource() }
-        Column(
-            Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp).fillMaxWidth().squish(source, 0.98f)
-                .clip(RoundedCornerShape(24.dp)).background(p.scheme?.secondaryContainer ?: p.surfaceHigh)
-                .clickable(source, null, onClick = onOpen).semantics { contentDescription = "Now playing: ${song.title}" },
-        ) {
-            Row(Modifier.height(60.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AnimatedContent(
-                    song, label = "song", modifier = Modifier.weight(1f), contentKey = { it.id },
-                    transitionSpec = { (slideInVertically(settle()) { it / 2 } + fadeIn(enterTween())) togetherWith (slideOutVertically(settle()) { -it / 2 } + fadeOut(exitTween())) },
-                ) { shown ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AsyncImage(shown.art?.let { artAt(it, 226) }, null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(46.dp).clip(cookie).background(p.surfaceHigh))
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(com.verza.data.shownTitle(shown.title, shown.artist), style = Type.Headline.copy(fontSize = 15.sp, lineHeight = 20.sp), color = p.scheme?.onSecondaryContainer ?: p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(shown.artist, style = Type.Small, color = (p.scheme?.onSecondaryContainer ?: p.ink).copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        MaterialTheme(colorScheme = c) {
+            Column(
+                Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth()
+                    .onGloballyPositioned { at.rect = it.boundsInRoot() }
+                    .squish(source, 0.98f).clip(RoundedCornerShape(28.dp)).background(c.secondaryContainer)
+                    .clickable(source, ripple(), onClick = onOpen).semantics { contentDescription = "Now playing: ${song.title}" },
+            ) {
+                Row(Modifier.height(60.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AnimatedContent(
+                        song, label = "song", modifier = Modifier.weight(1f), contentKey = { it.id },
+                        // A frequent change: no bounce, the fade as Material's effects.
+                        transitionSpec = { (slideInVertically(settle()) { it / 2 } + fadeIn(enterTween())) togetherWith (slideOutVertically(settle()) { -it / 2 } + fadeOut(exitTween())) },
+                    ) { shown ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AsyncImage(shown.art?.let { artAt(it, 226) }, null, contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(48.dp).graphicsLayer { shape = MorphShape(CoverMorph, morph.value.coerceIn(0f, 1f)); clip = true }.background(c.surfaceContainerHighest))
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(com.verza.data.shownTitle(shown.title, shown.artist), style = Type.Headline, color = c.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(shown.artist, style = Type.RowSubtitle, color = c.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
+                    PlayPauseNext(now, c.onSecondaryContainer, 28.dp)
                 }
-                PlayPauseNext(now, p.scheme?.onSecondaryContainer ?: p.ink, 28.dp)
+                // Still, as the scrubber's: a travelling wave would redraw every page each frame.
+                LinearWavyProgressIndicator(
+                    progress = { played }, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).height(6.dp),
+                    amplitude = { if (now.playing) 1f else 0f }, wavelength = 20.dp, waveSpeed = 0.dp,
+                )
             }
-            // Still, as the scrubber's: a travelling wave would redraw every page each frame.
-            LinearWavyProgressIndicator(
-                progress = { played }, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).height(6.dp),
-                amplitude = { if (now.playing) 1f else 0f }, wavelength = 20.dp, waveSpeed = 0.dp,
-            )
         }
     }
 
-    /** A wash of the cover's colour from the top into the page. */
+    /** Immersed in the cover's colour: its container at the top, into the page. */
     @Composable override fun NowPlayingBackground(art: String?) {
         val p = LocalPalette.current
         val top = p.scheme?.primaryContainer ?: p.surfaceHigh
@@ -284,32 +359,33 @@ object ExpressiveLook : Look("expressive", "Expressive", "Bold colour from the c
     @Composable override fun NowPlayingCover(art: String?, side: Dp, rest: Float, swell: Float, fly: Float, label: String?) {
         if (fly > 0f || label != null) return GlassNowPlayingCover(art, side, rest, swell, fly, label)
         AsyncImage(art, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(side).graphicsLayer { scaleX = rest; scaleY = rest }.clip(RoundedCornerShape(40.dp)).background(LocalPalette.current.surfaceHigh))
+            modifier = Modifier.size(side).graphicsLayer { scaleX = rest; scaleY = rest }.clip(RoundedCornerShape(48.dp)).background(LocalPalette.current.surfaceHigh))
     }
 
-    /** Round while paused; playing, it squares off, as Material's play keys do. */
+    /** A large icon button (96 dp): round while paused, squaring off while it plays, as Material's toggles do. */
     @Composable override fun PlayButton(playing: Boolean, onClick: () -> Unit) {
         val p = LocalPalette.current
-        val corner by animateDpAsState(if (playing) 28.dp else 44.dp, give(), label = "corner")
+        val still = com.verza.ui.kit.rememberStill()
+        val corner by animateDpAsState(if (playing) 28.dp else 48.dp, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner")
         val source = remember { MutableInteractionSource() }
         val tick = com.verza.ui.kit.rememberTick()
         Box(
-            Modifier.size(88.dp).squish(source, 0.9f).clip(RoundedCornerShape(corner)).background(p.accent)
-                .clickable(source, null) { tick(); onClick() }.semantics { role = Role.Button },
+            Modifier.size(96.dp).squish(source, 0.92f).clip(RoundedCornerShape(corner)).background(p.accent)
+                .clickable(source, ripple(color = p.onAccent)) { tick(); onClick() }.semantics { role = Role.Button },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", tint = p.onAccent, modifier = Modifier.size(40.dp).popOn(playing, 0.86f, give()))
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", tint = p.onAccent, modifier = Modifier.size(40.dp).popOn(playing, 0.86f, com.verza.ui.kit.give()))
         }
     }
 
-    /** The played part a still wave, flattening under the finger; the rest a straight line after a gap; a bar for the thumb. */
+    /** Material's wavy progress, still: the played part a wave, flattening under the finger; a gap; the track; a bar for the thumb. */
     override fun DrawScope.scrubber(shown: Float, dragging: Float, p: Palette) {
         val mid = size.height / 2
         val x = size.width * shown
         val stroke = 4.dp.toPx()
         val gap = 6.dp.toPx()
-        val amp = 3.5.dp.toPx() * (1f - dragging)
-        val length = 30.dp.toPx()
+        val amp = 3.dp.toPx() * (1f - dragging)
+        val length = 32.dp.toPx()
         if (x + gap < size.width) drawLine(p.scheme?.secondaryContainer ?: p.fill, Offset(x + gap, mid), Offset(size.width, mid), stroke, StrokeCap.Round)
         if (x - gap > 0f) {
             val wave = Path().apply {
@@ -320,9 +396,45 @@ object ExpressiveLook : Look("expressive", "Expressive", "Bold colour from the c
             }
             drawPath(wave, p.accent, style = Stroke(stroke, cap = StrokeCap.Round))
         }
-        val h = (18f + 6f * dragging) * density
+        val h = (20f + 8f * dragging) * density
         drawRoundRect(p.accent, Offset(x - stroke / 2, mid - h / 2), Size(stroke, h), CornerRadius(stroke / 2))
     }
 
     private val MixPolygons = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.Arch, MaterialShapes.Cookie6Sided)
+    private val CoverMorph by lazy { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
 }
+
+/** [morph] at [progress], scaled from its unit square to the size it clips. */
+private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val path = morph.toPath(progress, android.graphics.Path())
+        path.transform(android.graphics.Matrix().apply { setScale(size.width, size.height) })
+        return Outline.Generic(path.asComposePath())
+    }
+}
+
+/** Material's emphasized easing (two cubics, as its spec gives them), for the container transform. */
+val EmphasizedEasing: Easing = android.view.animation.PathInterpolator(
+    android.graphics.Path().apply { moveTo(0f, 0f); cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f); cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f) },
+).let { Easing { t -> it.getInterpolation(t) } }
+
+/**
+ * Now Playing growing out of the mini player at [at] as [shown] goes 0 to 1: a container (the mini
+ * player's colour, [from], turning into the page's, [to]) widening from its rounded rect to the screen,
+ * the page fading in on it once the mini player is covered.
+ */
+fun Modifier.growFrom(at: MiniPlayerAt, shown: State<Float>, from: Color, to: Color): Modifier = drawWithContent {
+    val page = this
+    val k = shown.value
+    val start = at.rect.takeIf { it.width > 0f } ?: Rect(0f, size.height - 160.dp.toPx(), size.width, size.height)
+    val rect = lerp(start, Rect(Offset.Zero, size), k)
+    val corner = (1f - k) * 28.dp.toPx()
+    val path = Path().apply { addRoundRect(RoundRect(rect, CornerRadius(corner))) }
+    clipPath(path) {
+        drawRect(androidx.compose.ui.graphics.lerp(from, to, (k / 0.4f).coerceIn(0f, 1f)))
+        page.drawContent()
+    }
+}
+
+/** The page's own fade within [growFrom]: after the container has covered the mini player. */
+fun Modifier.growFade(shown: State<Float>): Modifier = graphicsLayer { alpha = ((shown.value - 0.15f) / 0.45f).coerceIn(0f, 1f) }

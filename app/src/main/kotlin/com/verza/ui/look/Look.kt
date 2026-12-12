@@ -3,6 +3,8 @@ package com.verza.ui.look
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -65,7 +67,7 @@ enum class Case {
 
 /** A place in the dock. [search] is the one that searches, which some looks set apart. */
 @Immutable
-data class Tab(val route: String, val label: String, val icon: ImageVector, val search: Boolean = false)
+data class Tab(val route: String, val label: String, val icon: ImageVector, val search: Boolean = false, val idle: ImageVector? = null)
 
 /** What a dock needs: its tabs, which is current, how to go to one, the playing song, how to open it. */
 class DockState(
@@ -81,6 +83,9 @@ class DockState(
 abstract class Look(val id: String, val name: String, val note: String) {
     /** The colours, from the playing cover's [swatches] and the system's [dark] mode. */
     abstract fun palette(swatches: List<Color>, dark: Boolean): Palette
+
+    /** The same, for a look that also reads the system's colours (the wallpaper's, the contrast setting). */
+    open fun palette(swatches: List<Color>, dark: Boolean, context: android.content.Context): Palette = palette(swatches, dark)
 
     abstract val type: Types
 
@@ -166,6 +171,11 @@ abstract class Look(val id: String, val name: String, val note: String) {
 }
 
 val LocalLook = staticCompositionLocalOf<Look> { GlassLook }
+
+/** Where the mini player is on screen, for a look whose Now Playing grows out of it. */
+class MiniPlayerAt { var rect by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+
+val LocalMiniPlayerAt = staticCompositionLocalOf { MiniPlayerAt() }
 
 /** The look for Settings > Look > Design ([com.verza.data.Settings.design]). */
 fun lookFor(id: String): Look = if (id == ExpressiveLook.id) ExpressiveLook else GlassLook

@@ -99,9 +99,9 @@ fun coverSwatches(url: String?, initial: List<Color> = emptyList()): List<Color>
 @Composable
 fun VerzaTheme(swatches: List<Color>, look: Look, font: String, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val first = remember { look.palette(swatches, dark) }
-    val palette by produceState(first, swatches, dark, look) { value = withContext(Dispatchers.Default) { look.palette(swatches, dark) } }
     val context = LocalContext.current
+    val first = remember { look.palette(swatches, dark, context) }
+    val palette by produceState(first, swatches, dark, look) { value = withContext(Dispatchers.Default) { look.palette(swatches, dark, context) } }
     val face = context.graph.settings.font.flow.collectAsState(initial = font).value
     val t = remember(face, look) { if (face == "system" && look.ownFaces) look.type else Fonts.face(face, context).let { (text, display) -> look.type.inFace(text, display) } }
     // Material components (dialogs, menus, text buttons) take their colours and type from the look.
@@ -134,3 +134,13 @@ fun VerzaTheme(swatches: List<Color>, look: Look, font: String, content: @Compos
         content = inner,
     )
 }
+
+/**
+ * What sits by the playing cover (Now Playing, Lyrics): [palette] for Verza's own drawing and, when it
+ * carries a Material scheme, for Material's components too, so a dialog there wears the cover's colours.
+ */
+@Composable
+fun MediaTheme(palette: Palette, clearGlass: Boolean = false, content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = palette.scheme ?: MaterialTheme.colorScheme) {
+        CompositionLocalProvider(LocalPalette provides palette, com.verza.ui.kit.LocalClearGlass provides clearGlass, content = content)
+    }

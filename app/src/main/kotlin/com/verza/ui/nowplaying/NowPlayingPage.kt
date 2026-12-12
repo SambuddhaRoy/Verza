@@ -184,7 +184,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
     com.verza.ui.kit.SheetBack(pull, shut, onClose)
     val still = com.verza.ui.kit.rememberStill()
 
-    CompositionLocalProvider(LocalPalette provides dark) {
+    com.verza.ui.theme.MediaTheme(dark) {
         Glassed(
             ground = Color.Black,
             modifier = Modifier.fillMaxSize().takesTouches().graphicsLayer { translationY = pull.value },

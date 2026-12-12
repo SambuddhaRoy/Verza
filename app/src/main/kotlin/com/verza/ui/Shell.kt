@@ -1,6 +1,14 @@
 package com.verza.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import com.verza.ui.kit.enterTween
@@ -54,6 +62,8 @@ import com.verza.ui.kit.LocalOpen
 import com.verza.ui.library.LibraryPage
 import com.verza.ui.look.DockState
 import com.verza.ui.look.LocalLook
+import com.verza.ui.look.growFade
+import com.verza.ui.look.growFrom
 import com.verza.ui.look.Tab
 import com.verza.ui.nowplaying.LyricsPage
 import com.verza.ui.nowplaying.NowPlayingPage
@@ -68,10 +78,10 @@ import kotlinx.coroutines.launch
 
 /** The dock's places, in its order. Search is last; some looks set it apart. */
 private val Tabs = listOf(
-    Tab("home", "Home", Icons.Rounded.Home),
-    Tab("library", "Library", Icons.Rounded.LibraryMusic),
-    Tab("sound", "Your Sound", Icons.Rounded.GraphicEq),
-    Tab("search", "Search", Icons.Rounded.Search, search = true),
+    Tab("home", "Home", Icons.Rounded.Home, idle = Icons.Outlined.Home),
+    Tab("library", "Library", Icons.Rounded.LibraryMusic, idle = Icons.Outlined.LibraryMusic),
+    Tab("sound", "Your Sound", Icons.Rounded.GraphicEq, idle = Icons.Outlined.GraphicEq),
+    Tab("search", "Search", Icons.Rounded.Search, search = true, idle = Icons.Outlined.Search),
 )
 
 private fun isTab(entry: androidx.navigation.NavBackStackEntry) = entry.destination.route == "tabs"
@@ -127,8 +137,9 @@ fun Shell() {
     com.verza.ui.kit.BarIcons(light = p.dark)
     // Your year (ui/year): whether there's one to show, read once as the app opens.
     val yearUi = remember { com.verza.ui.year.YearUi() }
+    val miniAt = remember { com.verza.ui.look.MiniPlayerAt() }
     LaunchedEffect(Unit) { yearUi.peek = runCatching { context.graph.year.peek(com.verza.data.year.Year.shown()) }.getOrNull() }
-    CompositionLocalProvider(com.verza.ui.year.LocalYear provides yearUi) {
+    CompositionLocalProvider(com.verza.ui.year.LocalYear provides yearUi, com.verza.ui.look.LocalMiniPlayerAt provides miniAt) {
     // No background here: Glassed paints the ground, and one more full-screen fill a frame was for nothing.
     Box(Modifier.fillMaxSize()) {
         Glassed(
@@ -213,8 +224,22 @@ fun Shell() {
         val flick = com.verza.ui.nowplaying.FlickHandoff(playerOpen, openPlayer = { lyricsOpen = false; standbyOpen = false; playerOpen = true })
         sheet.targetState = playerOpen && now.song != null
         lyricsSheet.targetState = lyricsOpen && now.song != null
-        AnimatedVisibility(sheet, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-            NowPlayingPage(flick, onClose = { playerOpen = false }, onOpen = open, onLyrics = { lyricsOpen = true }, onStandby = { standbyOpen = true })
+        // A flat look grows it out of the mini player (Material's container transform); with animations off, it fades.
+        val still = com.verza.ui.kit.rememberStill()
+        val grow = look.flat && !still
+        AnimatedVisibility(
+            sheet,
+            enter = when { grow -> EnterTransition.None; look.flat -> fadeIn(enterTween()); else -> slideInVertically { it } },
+            exit = when { grow -> ExitTransition.None; look.flat -> fadeOut(exitTween()); else -> slideOutVertically { it } },
+        ) {
+            val page: @Composable () -> Unit = { NowPlayingPage(flick, onClose = { playerOpen = false }, onOpen = open, onLyrics = { lyricsOpen = true }, onStandby = { standbyOpen = true }) }
+            if (!grow) page() else {
+                val shown = transition.animateFloat({ androidx.compose.animation.core.tween(if (targetState == EnterExitState.Visible) 500 else 350, easing = com.verza.ui.look.EmphasizedEasing) }, label = "grow") { if (it == EnterExitState.Visible) 1f else 0f }
+                val media = look.nowPlaying(p)
+                Box(Modifier.fillMaxSize().growFrom(miniAt, shown, media.scheme?.secondaryContainer ?: media.surface, media.canvas)) {
+                    Box(Modifier.fillMaxSize().growFade(shown)) { page() }
+                }
+            }
         }
         AnimatedVisibility(lyricsSheet, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             LyricsPage(onClose = { lyricsOpen = false })

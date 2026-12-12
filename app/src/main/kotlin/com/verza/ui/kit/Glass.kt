@@ -178,7 +178,8 @@ fun Modifier.glass(shape: Shape, corner: Dp, pressed: Boolean = false, stain: Co
 private fun Modifier.tonal(shape: Shape, pressed: Boolean, stain: Color?, inside: (DrawScope.() -> Unit)?): Modifier {
     val p = LocalPalette.current
     val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "press")
-    val ground = if (stain != null) p.scheme?.primaryContainer ?: stain.copy(alpha = 0.3f) else p.surfaceHigh
+    // Material's tonal icon button: secondary container; one that's on, primary container.
+    val ground = if (stain != null) p.scheme?.primaryContainer ?: stain.copy(alpha = 0.3f) else p.scheme?.secondaryContainer ?: p.surfaceHigh
     return this
         .graphicsLayer { val s = 1f + 0.05f * press; scaleX = s; scaleY = s }
         .drawWithCache {

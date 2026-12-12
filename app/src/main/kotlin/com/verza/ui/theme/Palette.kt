@@ -30,6 +30,11 @@ data class Palette(
     val grouped: Color,
     /** A look's whole Material colour scheme, when it makes one (Expressive); else one is made from these. */
     val scheme: androidx.compose.material3.ColorScheme? = null,
+    /**
+     * The colours for what sits by the playing cover (Now Playing, Lyrics, the mini player), when a look
+     * keeps the cover's colour to those and gives the pages another (Expressive); else this palette.
+     */
+    val media: Palette? = null,
 ) {
     val dark: Boolean get() = canvas.luminance() < 0.5f
 

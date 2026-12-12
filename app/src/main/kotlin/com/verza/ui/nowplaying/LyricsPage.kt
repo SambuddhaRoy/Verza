@@ -75,7 +75,7 @@ fun LyricsPage(onClose: () -> Unit) {
     val lyrics by produceState<Lyrics?>(null, song.id) { value = runCatching { graph.lyrics.get(song) }.getOrDefault(Lyrics.None) }
 
     // Over the cover's colours, as Now Playing is, and dark like it whatever the theme.
-    CompositionLocalProvider(com.verza.ui.theme.LocalPalette provides p, com.verza.ui.kit.LocalClearGlass provides true) { Glassed(
+    com.verza.ui.theme.MediaTheme(p, clearGlass = true) { Glassed(
         ground = Color.Black,
         modifier = Modifier.fillMaxSize().takesTouches().graphicsLayer { translationY = back.value },
         content = { look.NowPlayingBackground(song.art?.let { artAt(it, 226) }) },
