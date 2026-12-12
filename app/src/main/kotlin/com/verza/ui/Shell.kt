@@ -36,6 +36,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -71,7 +74,23 @@ private val Tabs = listOf(
     Tab("search", "Search", Icons.Rounded.Search, search = true),
 )
 
-private fun isTab(entry: androidx.navigation.NavBackStackEntry) = Tabs.any { it.route == entry.destination.route }
+private fun isTab(entry: androidx.navigation.NavBackStackEntry) = entry.destination.route == "tabs"
+
+/**
+ * One of the four places: placed (and so drawn and touchable) only while it's the one shown, fading in
+ * quickly as it comes. Hidden, it stays composed, scrolled where it was.
+ */
+@Composable
+private fun Place(shown: Boolean, content: @Composable () -> Unit) {
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        if (shown) 1f else 0f, androidx.compose.animation.core.tween(if (shown) 150 else 0, easing = com.verza.ui.kit.EaseOut), label = "place",
+    )
+    Box(
+        Modifier.fillMaxSize()
+            .layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { if (shown) p.place(0, 0) } }
+            .graphicsLayer { this.alpha = alpha },
+    ) { CompositionLocalProvider(com.verza.ui.kit.LocalShown provides shown, content = content) }
+}
 
 /** The whole app: the pages over the look's ground, and the look's dock floating over them. */
 
@@ -91,23 +110,37 @@ fun Shell() {
     var lyricsOpen by rememberSaveable { mutableStateOf(false) }
     var standbyOpen by rememberSaveable { mutableStateOf(false) }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    // The four places live side by side, each kept once opened. Through Navigation each was built afresh
+    // on every switch (saved state restored into a new composition): every list, cover and lookup again.
+    var tab by rememberSaveable { mutableStateOf("home") }
+    var opened by rememberSaveable { mutableStateOf(listOf("home")) }
+    val goTab: (String) -> Unit = { t ->
+        // The tab you're in takes you back to it from a page opened there; another brings back where you were in it.
+        if (route != "tabs") nav.popBackStack("tabs", inclusive = false)
+        tab = t; if (t !in opened) opened = opened + t
+    }
+    // Under an open Now Playing or Lyrics nothing shows, so nothing is drawn; it stays composed for the way back.
+    val sheet = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    val lyricsSheet = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    val covered = (sheet.isIdle && sheet.currentState) || (lyricsSheet.isIdle && lyricsSheet.currentState)
     // A look can be dark while the system is light, or the other way: the status bar follows the look.
     com.verza.ui.kit.BarIcons(light = p.dark)
     // Your year (ui/year): whether there's one to show, read once as the app opens.
     val yearUi = remember { com.verza.ui.year.YearUi() }
     LaunchedEffect(Unit) { yearUi.peek = runCatching { context.graph.year.peek(com.verza.data.year.Year.shown()) }.getOrNull() }
     CompositionLocalProvider(com.verza.ui.year.LocalYear provides yearUi) {
-    Box(Modifier.fillMaxSize().background(p.canvas)) {
+    // No background here: Glassed paints the ground, and one more full-screen fill a frame was for nothing.
+    Box(Modifier.fillMaxSize()) {
         Glassed(
             ground = p.canvas,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(if (covered) Modifier.drawWithContent {} else Modifier),
             content = {
                 look.Backdrop(Modifier.fillMaxSize())
                 CompositionLocalProvider(LocalDockHeight provides dock, LocalOpen provides open) {
                     val inStep = androidx.compose.animation.core.tween<Float>(com.verza.ui.kit.ENTER, easing = androidx.compose.animation.core.LinearEasing)
                     NavHost(
                         navController = nav,
-                        startDestination = "home",
+                        startDestination = "tabs",
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
                         // Between tabs, a quick fade through and no travel: it's done all day, so it's over almost as
                         // it starts, but it isn't a hard cut (the old tab is all but gone before the new one shows,
@@ -119,18 +152,30 @@ fun Shell() {
                         popEnterTransition = { fadeIn(inStep) },
                         popExitTransition = { slideOutHorizontally(settle()) { it / 6 } + fadeOut(inStep) },
                     ) {
-                        composable("home") { HomePage(onOpen = open, onSettings = { nav.navigate("settings") }) }
+                        composable("tabs") {
+                            // First, so a page's own back (Library's open section) is asked before this one.
+                            androidx.activity.compose.BackHandler(tab != "home") { tab = "home" }
+                            Box(Modifier.fillMaxSize()) {
+                                Tabs.forEach { t ->
+                                    if (t.route in opened) androidx.compose.runtime.key(t.route) {
+                                        Place(shown = tab == t.route) {
+                                            when (t.route) {
+                                                "home" -> HomePage(onOpen = open, onSettings = { nav.navigate("settings") })
+                                                "search" -> SearchPage(onOpen = open)
+                                                "library" -> LibraryPage(onOpen = open)
+                                                else -> Column(Modifier.fillMaxSize()) {
+                                                    com.verza.ui.kit.Masthead("Your Sound")
+                                                    com.verza.ui.library.YourSound()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         composable("settings") { SettingsPage(onBack = { nav.popBackStack() }, onSignIn = { nav.navigate("signin") }, onEqualizer = { nav.navigate("equalizer") }) }
                         composable("equalizer") { EqualizerPage(onBack = { nav.popBackStack() }) }
                         composable("signin") { SignIn(onDone = { nav.popBackStack() }) }
-                        composable("search") { SearchPage(onOpen = open) }
-                        composable("library") { LibraryPage(onOpen = open) }
-                        composable("sound") {
-                            Column(Modifier.fillMaxSize()) {
-                                com.verza.ui.kit.Masthead("Your Sound")
-                                com.verza.ui.library.YourSound()
-                            }
-                        }
                         composable("page/{id}") { entry ->
                             PageScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpen = open)
                         }
@@ -145,23 +190,14 @@ fun Shell() {
                 }
                 // Signing in is Google's page, whole; the dock would cover its foot.
                 if (route != "signin") {
-                    val stack by nav.currentBackStack.collectAsState()
                     // The tab a page was opened from stays lit while it's showing.
-                    val current = stack.lastOrNull { e -> Tabs.any { it.route == e.destination.route } }?.destination?.route
+                    val current = tab
                     val downloads by context.graph.downloads.progress.collectAsState()
-                    val state = remember(current, now, downloads) {
+                    val state = remember(current, now, downloads, route) {
                         DockState(
                             tabs = Tabs,
                             current = current,
-                            go = { tab ->
-                                // The tab you're in takes you back to its top; another brings back where you were in it.
-                                if (tab == current) nav.popBackStack(tab, inclusive = false)
-                                else nav.navigate(tab) {
-                                    popUpTo(nav.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            go = goTab,
                             now = now,
                             openPlayer = { playerOpen = true },
                             downloads = if (!downloads.running) null else
@@ -175,10 +211,12 @@ fun Shell() {
         // Now Playing rises over everything from the mini player and drops back.
         // Flicks work from anywhere in the app: bringing the computer's music here needs nothing playing.
         val flick = com.verza.ui.nowplaying.FlickHandoff(playerOpen, openPlayer = { lyricsOpen = false; standbyOpen = false; playerOpen = true })
-        AnimatedVisibility(playerOpen && now.song != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+        sheet.targetState = playerOpen && now.song != null
+        lyricsSheet.targetState = lyricsOpen && now.song != null
+        AnimatedVisibility(sheet, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             NowPlayingPage(flick, onClose = { playerOpen = false }, onOpen = open, onLyrics = { lyricsOpen = true }, onStandby = { standbyOpen = true })
         }
-        AnimatedVisibility(lyricsOpen && now.song != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+        AnimatedVisibility(lyricsSheet, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             LyricsPage(onClose = { lyricsOpen = false })
         }
         if (standbyOpen && now.song != null) com.verza.ui.nowplaying.Standby(onExit = { standbyOpen = false })

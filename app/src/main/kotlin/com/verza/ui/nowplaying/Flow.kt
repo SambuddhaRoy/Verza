@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
@@ -33,6 +34,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.verza.graph
 import kotlin.math.max
 import kotlin.math.min
 
@@ -57,7 +59,9 @@ fun FlowingCover(art: String?, dark: Boolean, modifier: Modifier = Modifier, flu
         AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = modifier.fillMaxSize().blur(60.dp), alpha = if (dark) 0.45f else 0.35f)
         return
     }
-    Flowing(bitmap!!, dark, modifier, fluted, ambient)
+    // Paused, the flow holds where it is: nothing on screen is moving, so neither is it.
+    val playing = context.graph.player.state.collectAsState().value.playing
+    Flowing(bitmap!!, dark, modifier, fluted, ambient, moving = playing)
 }
 
 /** [bitmap] flowing behind fluted glass with its colours kept whole, neither dimmed nor washed: Your year's ground. */
@@ -67,7 +71,7 @@ fun FlowingVivid(bitmap: Bitmap, modifier: Modifier = Modifier) = Flowing(bitmap
 
 @RequiresApi(33)
 @Composable
-private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: Boolean, ambient: Boolean, vivid: Boolean = false) {
+private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: Boolean, ambient: Boolean, vivid: Boolean = false, moving: Boolean = true) {
     val shader = remember { RuntimeShader(FLUID) }
     val lum = remember(bitmap) { brightness(bitmap) }
     remember(bitmap) {
@@ -80,12 +84,16 @@ private fun Flowing(bitmap: Bitmap, dark: Boolean, modifier: Modifier, fluted: B
     // vignette its movement barely showed, and it redrew the page and every glass pane over it fifteen
     // times a second for as long as a song played. With Remove animations on, held too.
     val still = com.verza.ui.kit.rememberStill() || ambient
-    LaunchedEffect(still) {
+    LaunchedEffect(still, moving) {
         if (still) { time = 40f; return@LaunchedEffect }
+        if (!moving) return@LaunchedEffect
+        // Carries on from where it held. A frame is asked for only when one is due: waiting on every
+        // frame and skipping most woke the app at the display's rate (up to 120 a second) for 30 updates.
+        val from = time
         val start = withFrameNanos { it }
-        var last = 0L
-        while (true) withFrameNanos { t ->
-            if (t - last >= 33_000_000L) { last = t; time = (t - start) / 1e9f }
+        while (true) {
+            withFrameNanos { t -> time = from + (t - start) / 1e9f }
+            kotlinx.coroutines.delay(30)
         }
     }
     val brush = remember(shader) { object : ShaderBrush() { override fun createShader(size: Size) = shader } }

@@ -161,6 +161,9 @@ abstract class Look(val id: String, val name: String, val note: String) {
 
 val LocalLook = staticCompositionLocalOf<Look> { GlassLook }
 
+/** The look for Settings > Look > Design ([com.verza.data.Settings.design]). */
+fun lookFor(id: String): Look = GlassLook
+
 /** An offset that's [x] and [y] dp, for the look files' drawing. */
 internal fun DrawScope.dp(x: Float, y: Float) = Offset(x * density, y * density)
 

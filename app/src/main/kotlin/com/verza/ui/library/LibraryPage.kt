@@ -94,11 +94,12 @@ private fun nameOf(key: String) = Sections.firstOrNull { it.first == key }?.seco
 fun LibraryPage(onOpen: (String) -> Unit) {
     val library = LocalContext.current.graph.library
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = open != null) { open = null }
+    val shown = com.verza.ui.kit.LocalShown.current
+    BackHandler(enabled = shown && open != null) { open = null }
     val p = LocalPalette.current
     // An album or artist opened from a collection: its songs, in its order.
     var group by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
-    BackHandler(enabled = group != null) { group = null }
+    BackHandler(enabled = shown && group != null) { group = null }
     group?.let { (title, songs) -> Section(title, onBack = { group = null }) { SongList(songs) }; return }
     val graph = LocalContext.current.graph
 

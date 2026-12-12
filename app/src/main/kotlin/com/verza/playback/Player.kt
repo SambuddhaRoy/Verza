@@ -89,8 +89,10 @@ class Player(
                 if (c.mediaItemCount == 0 && settings.resumeOnOpen.get()) {
                     val saved = settings.savedQueue.get()
                     if (saved.tracks.isNotEmpty()) {
+                        // Not prepared: for a YouTube song that means finding its stream, the heaviest work in the
+                        // app, on every launch whether it's played or not. Play prepares it (toggle, and the
+                        // session's own play for headphones and the system's controls).
                         c.setMediaItems(saved.tracks.map { item(it.toSong()) }, saved.index.coerceIn(0, saved.tracks.lastIndex), saved.positionMs)
-                        c.prepare()
                     }
                 }
                 publish(c)
@@ -143,7 +145,7 @@ class Player(
     /** Back to the start of the song, or to the one before when it's only just begun. */
     fun previous() = act { it.seekToPrevious() }
     fun seek(ms: Long) = act { it.seekTo(ms) }
-    fun jumpTo(index: Int) = act { it.seekTo(index, 0); it.play() }
+    fun jumpTo(index: Int) = act { it.seekTo(index, 0); if (it.playbackState == androidx.media3.common.Player.STATE_IDLE) it.prepare(); it.play() }
     fun playNext(song: Song) = act { it.addMediaItem((it.currentMediaItemIndex + 1).coerceAtMost(it.mediaItemCount), item(song)) }
     fun enqueue(songs: List<Song>) = act { it.addMediaItems(songs.map(::item)) }
     fun remove(index: Int) = act { it.removeMediaItem(index) }

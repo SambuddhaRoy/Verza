@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.verza.data.SharedSession
 import com.verza.data.Sessions
 import com.verza.data.toSong
@@ -35,6 +37,11 @@ class MainActivity : ComponentActivity() {
         // Only on a fresh start: after a rotation the launching intent is still here, and taking it
         // again would restart a shared song mid-listen.
         if (savedInstanceState == null) take(intent)
+        // What the first frame needs, read before it: read as they came, the app drew nothing until the
+        // font was known, then drew itself in magenta, then again in the last cover's colours.
+        val settings = graph.settings
+        val (font0, design0, swatches0) = kotlinx.coroutines.runBlocking { Triple(settings.font.get(), settings.design.get(), settings.lastSwatches.get()) }
+        val kept = swatches0.split(',').mapNotNull { it.toIntOrNull()?.let(::Color) }
         setContent {
             // After the first frame: connecting starts the player's service on the main thread, and
             // done first it held the first frame back. Then any likes still to send to the account, and a look for an update.
@@ -49,11 +56,16 @@ class MainActivity : ComponentActivity() {
                 graph.sync.flush(); graph.updates.check()
             }
             val playing by graph.player.state.collectAsState()
-            VerzaTheme(swatches = coverSwatches(playing.song?.art), look = com.verza.ui.look.GlassLook) {
+            val design by settings.design.flow.collectAsState(initial = design0)
+            val swatches = coverSwatches(playing.song?.art, kept)
+            LaunchedEffect(swatches) { if (swatches.isNotEmpty() && swatches != kept) settings.lastSwatches.set(swatches.joinToString(",") { it.toArgb().toString() }) }
+            VerzaTheme(swatches = swatches, look = com.verza.ui.look.lookFor(design), font = font0) {
                 Shell()
                 incoming?.let { ListenAlong(it) }
             }
         }
+        // Compose paints every pixel; the window's own colour under it was one more full-screen fill a frame.
+        window.setBackgroundDrawable(null)
     }
 
     // Computers with Verza Connect are watched while the app is on screen, and not a moment longer.

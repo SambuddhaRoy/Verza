@@ -71,12 +71,16 @@ object Type {
 fun swatchesOf(bitmap: android.graphics.Bitmap): List<Color> =
     androidx.palette.graphics.Palette.from(bitmap).generate().swatches.map { Color(it.rgb) }
 
-/** The colours of the cover at [url], once it has loaded; none while it loads or with no cover. */
+/**
+ * The colours of the cover at [url], once it has loaded. Until then, and while nothing is queued (as when
+ * the app has just opened), the last ones: [initial] at first.
+ */
 @Composable
-fun coverSwatches(url: String?): List<Color> {
+fun coverSwatches(url: String?, initial: List<Color> = emptyList()): List<Color> {
     val context = LocalContext.current
-    return produceState(emptyList(), url) {
-        if (url == null) { value = emptyList(); return@produceState }
+    // The state outlives a change of [url]: the old colours stay until the new ones are ready.
+    return produceState(initial, url) {
+        if (url == null) return@produceState
         // Small and in software: Palette reads the pixels, and it only needs a few of them.
         val request = ImageRequest.Builder(context).data(url).size(128).allowHardware(false).build()
         val bitmap = SingletonImageLoader.get(context).execute(request).image?.toBitmap() ?: return@produceState
@@ -85,19 +89,20 @@ fun coverSwatches(url: String?): List<Color> {
 }
 
 /**
- * The app's theme: [look]'s colours and type. [swatches] are the playing cover's colours; an accent
- * taken from them is eased, so a track change fades rather than jumps.
+ * The app's theme: [look]'s colours and type. [swatches] are the playing cover's colours. [font] is the
+ * face chosen, as read before the first frame, so the app opens in it.
+ *
+ * The colours are worked out off the main thread and change in one step. The accent used to ease over
+ * 700 ms, and since the palette is a static composition local, every frame of that rebuilt the whole
+ * app: each song change was most of a second of full recompositions.
  */
 @Composable
-fun VerzaTheme(swatches: List<Color>, look: Look, content: @Composable () -> Unit) {
+fun VerzaTheme(swatches: List<Color>, look: Look, font: String, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val target = remember(swatches, dark, look) { look.palette(swatches, dark) }
-    val accent by animateColorAsState(target.accent, tween(700, easing = com.verza.ui.kit.EaseInOut), label = "accent")
-    val palette = target.copy(accent = accent)
-    // The face: the phone's own unless another is chosen. Nothing is drawn until it's known (a moment
-    // at start), so a chosen face doesn't open as the system's and jump.
+    val first = remember { look.palette(swatches, dark) }
+    val palette by produceState(first, swatches, dark, look) { value = withContext(Dispatchers.Default) { look.palette(swatches, dark) } }
     val context = LocalContext.current
-    val face = context.graph.settings.font.flow.collectAsState(initial = null).value ?: return
+    val face = context.graph.settings.font.flow.collectAsState(initial = font).value
     val t = remember(face, look) { Fonts.face(face, context).let { (text, display) -> look.type.inFace(text, display) } }
     // Material components (dialogs, menus, text buttons) take their colours and type from the look.
     val scheme = (if (palette.dark) darkColorScheme() else lightColorScheme()).copy(
