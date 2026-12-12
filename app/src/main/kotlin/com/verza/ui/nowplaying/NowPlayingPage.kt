@@ -163,7 +163,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
     val modelReady = graph.deep.model.collectAsState().value == com.verza.data.deep.Deep.Model.Ready
     val scene by produceState<com.verza.data.deep.Scene?>(null, art, deepOn, modelReady, look) {
         value = null
-        if (deepOn && modelReady && art != null && !look.flat && android.os.Build.VERSION.SDK_INT >= 33) value = graph.deep.scene(art)
+        if (deepOn && modelReady && art != null && android.os.Build.VERSION.SDK_INT >= 33) value = graph.deep.scene(art)
     }
     val spot = remember { CoverSpot() }
     val deep = scene != null && flick.fly.value == 0f && flick.label == null
@@ -191,7 +191,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
             content = {
                 look.NowPlayingBackground(song.art?.let { artAt(it, 226) })
                 androidx.compose.animation.Crossfade(if (deep) scene else null, animationSpec = androidx.compose.animation.core.tween(400), label = "deep") { s ->
-                    if (s != null && android.os.Build.VERSION.SDK_INT >= 33) DeepCover(s, spot, dark.dark)
+                    if (s != null && android.os.Build.VERSION.SDK_INT >= 33) DeepCover(s, spot, dark.dark, corner = look.heroCorner)
                 }
             },
             glass = { CompositionLocalProvider(com.verza.ui.kit.LocalClearGlass provides true) {

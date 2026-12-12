@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ShaderBrush
@@ -49,13 +50,16 @@ class CoverSpot {
  * flutes come back over that blur, and further out the blur gives way to the ground itself. Away from
  * the cover it's dimmed (dark) or washed (light) as the ground is, so the type over it reads; the cover
  * keeps its colour.
+ *
+ * With [corner] (a flat look's), there's no glass: just the cover, cut to that corner, its things moving
+ * with the tilt as before.
  */
 @RequiresApi(33)
 @Composable
-fun DeepCover(scene: Scene, spot: CoverSpot, dark: Boolean, modifier: Modifier = Modifier, vivid: Boolean = false, tilt: State<Offset> = rememberTilt()) {
+fun DeepCover(scene: Scene, spot: CoverSpot, dark: Boolean, modifier: Modifier = Modifier, vivid: Boolean = false, corner: androidx.compose.ui.unit.Dp? = null, tilt: State<Offset> = rememberTilt()) {
     val shader = remember { RuntimeShader(DEEP) }
     val density = LocalDensity.current.density
-    remember(scene, dark, vivid, density) {
+    remember(scene, dark, vivid, density, corner) {
         fun bitmap(b: android.graphics.Bitmap) = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }
         shader.setInputShader("image", bitmap(scene.image))
         // Data, not colour: sampled raw, so a wide-gamut screen's colour management can't bend the depths.
@@ -68,11 +72,14 @@ fun DeepCover(scene: Scene, spot: CoverSpot, dark: Boolean, modifier: Modifier =
         shader.setFloatUniform("extSize", scene.ext.width.toFloat(), scene.ext.height.toFloat())
         shader.setFloatUniform("extBox", Deep.EXT_X, Deep.EXT_Y, Deep.EXT_W, Deep.EXT_H)
         shader.setFloatUniform("focus", scene.focus)
-        shader.setFloatUniform("band", 0.07f)
+        // Cut to a corner, the cover runs to its edge rather than fading into the glow round it.
+        shader.setFloatUniform("band", if (corner != null) 0.004f else 0.07f)
         // Vivid (Your year's): the colours round it kept whole, over a ground that keeps its own.
         shader.setFloatUniform("dim", if (vivid) 1f else if (dark) (0.62f - 0.28f * scene.lum) * 0.85f else 0.92f)
         shader.setFloatUniform("veil", if (vivid || dark) 0f else 0.42f + 0.16f * (1f - scene.lum))
-        shader.setFloatUniform("flute", GroundFlutes.RIB * density, GroundFlutes.BEND, GroundFlutes.SHADE)
+        // A bend of 1 and no shade is flat glass: what each flute shows is what is behind it.
+        if (corner != null) shader.setFloatUniform("flute", GroundFlutes.RIB * density, 1f, 0f)
+        else shader.setFloatUniform("flute", GroundFlutes.RIB * density, GroundFlutes.BEND, GroundFlutes.SHADE)
         shader.setFloatUniform("hole", HOLE.start, HOLE.endInclusive)
         shader.setFloatUniform("fade", FADE.start, FADE.endInclusive)
     }
@@ -91,6 +98,13 @@ fun DeepCover(scene: Scene, spot: CoverSpot, dark: Boolean, modifier: Modifier =
             val t = tilt.value
             shader.setFloatUniform("tilt", t.x * REACH, t.y * REACH)
             // Only as far out as the blur reaches; the ground is everything past it.
+            if (corner != null) {
+                val cut = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(at, Size(side, side)), androidx.compose.ui.geometry.CornerRadius(corner.toPx() * spot.scale())))
+                }
+                clipPath(cut) { drawRect(brush, at, Size(side, side)) }
+                return@drawBehind
+            }
             val out = side * FADE.endInclusive
             drawRect(brush, at - Offset(out, out), Size(side + 2 * out, side + 2 * out))
         })

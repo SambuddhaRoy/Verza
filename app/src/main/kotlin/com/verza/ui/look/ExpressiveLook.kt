@@ -128,10 +128,10 @@ import kotlin.math.sin
  * Expressive: Material 3 Expressive, after m3.material.io's Styles (read December 2026), louder in its
  * type. What follows from the guidelines:
  *
- * - Colour, two schemes and no more on a screen. The pages wear the user's own (the wallpaper's on
- *   Android 12 and up, Material's baseline before), and what sits by the playing cover (Now Playing,
- *   Lyrics, the mini player) a scheme made from the cover, since content-based colour belongs next to
- *   its source. Both follow the system's contrast setting. Roles are used as paired: on-X on X only.
+ * - Colour: the whole app wears one scheme made from the playing cover (the listener's ask; the
+ *   guidelines allow a media app to be content-coloured throughout). With no colourful cover, the
+ *   wallpaper's (Android 12 and up) or Material's baseline. It follows the system's contrast setting.
+ *   Roles are used as paired: on-X on X only.
  * - Shape from the corner scale (12 for small covers, 28 for large ones and the mini player, 48 for
  *   Now Playing's hero cover, full for keys); the abstract shapes kept to imagery, each with one
  *   meaning: an artist is a 12-sided cookie, a mix keeps its own shape everywhere, the mini player's
@@ -146,18 +146,17 @@ import kotlin.math.sin
  *
  * Google Sans Flex is OFL (licence in assets/licenses). Picking a font in Settings replaces it.
  */
-object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colours, playful shapes, livelier motion") {
+object ExpressiveLook : Look("expressive", "Expressive", "Colours from the cover, playful shapes, livelier motion") {
     /** Material's own violet: the source with no cover, and the static baseline's primary. */
     private val Violet = Color(0xFF6750A4)
 
     override fun palette(swatches: List<Color>, dark: Boolean): Palette =
-        paletteOf(baseline(dark), media = coverScheme(swatches, dark, 0.0)?.let { paletteOf(it) })
+        paletteOf(coverScheme(swatches, dark, 0.0) ?: baseline(dark))
 
     override fun palette(swatches: List<Color>, dark: Boolean, context: android.content.Context): Palette {
         // Standard 0, medium 0.5, high 1: Android 14's own setting, which the system's schemes already follow.
         val contrast = if (Build.VERSION.SDK_INT >= 34) context.getSystemService(android.app.UiModeManager::class.java).contrast.toDouble() else 0.0
-        val page = if (Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) else baseline(dark)
-        return paletteOf(page, media = coverScheme(swatches, dark, contrast)?.let { paletteOf(it) })
+        return paletteOf(coverScheme(swatches, dark, contrast) ?: if (Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) else baseline(dark))
     }
 
     private fun baseline(dark: Boolean) = if (dark) darkColorScheme() else lightColorScheme()
@@ -188,6 +187,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
 
     override fun cover(size: Dp): Shape = RoundedCornerShape(if (size in 1.dp..64.dp) 12.dp else 28.dp)
     override val group: Shape = RoundedCornerShape(28.dp)
+    override val heroCorner: Dp = 48.dp
 
     override fun dockHeight(playing: Boolean): Dp = 80.dp + (if (playing) 72.dp else 0.dp)
 
@@ -374,7 +374,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Your wallpaper's colou
     @Composable override fun NowPlayingCover(art: String?, side: Dp, rest: Float, swell: Float, fly: Float, label: String?) {
         if (fly > 0f || label != null) return GlassNowPlayingCover(art, side, rest, swell, fly, label)
         AsyncImage(art, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(side).graphicsLayer { scaleX = rest; scaleY = rest }.clip(RoundedCornerShape(48.dp)).background(LocalPalette.current.surfaceHigh))
+            modifier = Modifier.size(side).graphicsLayer { scaleX = rest; scaleY = rest }.clip(RoundedCornerShape(heroCorner)).background(LocalPalette.current.surfaceHigh))
     }
 
     /** Material's large toggle icon button (96 dp): round while paused, square while it plays, squeezed while pressed. */

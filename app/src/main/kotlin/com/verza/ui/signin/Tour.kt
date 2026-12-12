@@ -49,7 +49,7 @@ const val TOUR = 28
 private class Step(val title: String, val text: String, @DrawableRes val dark: Int, @DrawableRes val light: Int)
 
 private val Steps = listOf(
-    Step("Try a new design", "Switch to Expressive in Settings for your wallpaper's colours, playful shapes and livelier motion.", R.drawable.tour_expressive_dark, R.drawable.tour_expressive_light),
+    Step("Try a new design", "Switch to Expressive in Settings for colours from your music, playful shapes and livelier motion.", R.drawable.tour_expressive_dark, R.drawable.tour_expressive_light),
 )
 
 /** A picture of the app itself, in the theme on show, over a step of the welcome or the tour. */

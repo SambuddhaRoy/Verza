@@ -104,6 +104,9 @@ abstract class Look(val id: String, val name: String, val note: String) {
     /** A frame round inset groups, for the looks that draw one. */
     open val panel: androidx.compose.foundation.BorderStroke? = null
 
+    /** Now Playing's cover cut to this corner, 3D covers included, which then have no glass round them. */
+    open val heroCorner: Dp? = null
+
     /** How far the dock reaches up from the navigation bar, with a song playing or not. */
     open fun dockHeight(playing: Boolean): Dp = 12.dp + 62.dp + (if (playing) 10.dp + 64.dp else 0.dp) + 12.dp
 
