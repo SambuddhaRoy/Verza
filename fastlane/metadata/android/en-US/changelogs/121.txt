@@ -1,0 +1,4 @@
+Expressive now takes its colours from your music.
+
+- Every page takes its colours from the cover of the song playing, or your wallpaper's when a cover has none.
+- 3D covers work in Expressive too, moving as you tilt your phone.
