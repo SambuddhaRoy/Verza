@@ -1,0 +1,3 @@
+Your music keeps playing when you lose signal.
+
+- Go offline and your downloads play from there, starting with songs like the one that stopped. Your queue picks up again when you're back online.
