@@ -61,6 +61,13 @@ class GenreRepository(
         }
     }
 
+    /** What's already known of [artist], never asking MusicBrainz (offline, it can't be). */
+    suspend fun knownTags(artist: String): ArtistTags? = lock.withLock {
+        loadCache()[artist.trim().lowercase()]?.let { e ->
+            ArtistTags(e.genres.map { Taste.Tag(it.first, it.second) }, e.tags.map { Taste.Tag(it.first, it.second) })
+        }
+    }
+
     private suspend fun lookup(name: String): Entry? = withContext(Dispatchers.IO) {
         try {
             val search = get(

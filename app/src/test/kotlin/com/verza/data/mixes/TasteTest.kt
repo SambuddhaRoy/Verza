@@ -133,4 +133,22 @@ class TasteTest {
     private companion object {
         const val FULL = Taste.FULL_LISTEN_MS
     }
+    @Test
+    fun `offline, downloads like the song that stopped play first`() {
+        val genres = mapOf(
+            "oasis" to mapOf("rock" to 1.0, "pop" to 0.3),
+            "blur" to mapOf("rock" to 1.0),
+            "adele" to mapOf("pop" to 1.0, "soul" to 0.5),
+            "miles davis" to mapOf("jazz" to 1.0),
+        )
+        val songs = listOf("Miles Davis" to "So What", "Adele" to "Hello", "Blur" to "Song 2", "Oasis feat. Someone" to "Wonderwall", "Nobody Known" to "x")
+        repeat(20) { seed ->
+            val order = Taste.likeFirst(songs, { it.first }, "Oasis", { genres[it].orEmpty() }, kotlin.random.Random(seed)).map { it.second }
+            // Its artist, then all rock, then some pop; jazz and the unknown share nothing and come last.
+            assertEquals(listOf("Wonderwall", "Song 2", "Hello"), order.take(3))
+            assertEquals(setOf("So What", "x"), order.drop(3).toSet())
+        }
+        // Nothing known of anyone: still every download, shuffled.
+        assertEquals(songs.toSet(), Taste.likeFirst(songs, { it.first }, "Oasis", { emptyMap() }).toSet())
+    }
 }

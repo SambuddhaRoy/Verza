@@ -146,6 +146,21 @@ object Taste {
         return shares
     }
 
+    /**
+     * [songs] with the ones most like a song by [like] first: that artist's own, then those sharing the
+     * most of its broad genres, the rest after, each run shuffled. [genres] is an artist's [genreShares]
+     * by cleaned, lowercased name, empty when not known. What plays from downloads when the network goes.
+     */
+    fun <T> likeFirst(songs: List<T>, artist: (T) -> String, like: String, genres: (String) -> Map<String, Double>, random: kotlin.random.Random = kotlin.random.Random.Default): List<T> {
+        val who = cleanArtist(like).lowercase()
+        val want = genres(who)
+        val alike = HashMap<String, Double>()
+        fun score(a: String) = alike.getOrPut(a) { genres(a).entries.sumOf { (g, v) -> minOf(v, want[g] ?: 0.0) } }
+        return songs.shuffled(random).sortedWith(
+            compareByDescending<T> { cleanArtist(artist(it)).lowercase() == who }.thenByDescending { score(cleanArtist(artist(it)).lowercase()) },
+        )
+    }
+
     // ── Vibes ────────────────────────────────────────────────────────────────────────────────────
 
     /**

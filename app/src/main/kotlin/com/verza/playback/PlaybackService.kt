@@ -43,7 +43,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
@@ -146,6 +149,22 @@ class PlaybackService : MediaLibraryService() {
                 .collect { graph.effects.apply(it) }
         }
         scope.launch { while (true) { delay(20_000); saveQueue() } }
+        // Downloaded artists' genres, looked up while online, for what plays when it isn't (playDownloads).
+        // Known ones answer from the cache; a new download's artist is asked for as it arrives.
+        scope.launch {
+            graph.library.downloaded
+                .map { s -> s.map { com.verza.data.mixes.Taste.cleanArtist(it.artist) }.filter(String::isNotEmpty).toSet() }
+                .distinctUntilChanged()
+                .collectLatest { all ->
+                    // MusicBrainz is often busy for a second or two; a miss is asked again a little later.
+                    var left = all.toList()
+                    repeat(3) {
+                        left = left.filter { !online() || runCatching { graph.genres.tagsFor(it) }.getOrNull() == null }
+                        if (left.isEmpty()) return@collectLatest
+                        delay(10_000)
+                    }
+                }
+        }
     }
 
     private fun endOfSong() = graph.player.sleep.value.let { it != null && it.atMs == null }
@@ -206,11 +225,37 @@ class PlaybackService : MediaLibraryService() {
             val id = player.currentMediaItem?.mediaId ?: return
             // A source's file that won't play: the same song from YouTube, from the same spot.
             if (resolver.failed(id)) { player.prepare(); return }
-            // Offline, a failure pauses: skipping would walk the whole queue away while there's no
-            // network, and whatever loaded when it came back would start by itself.
-            if (!online()) return
+            // Offline, a failure doesn't skip: that would walk the whole queue away while there's no
+            // network. Downloads play instead, or with none it pauses.
+            if (!online()) { player.currentMediaItem?.let(::playDownloads); return }
             Toast.makeText(this@PlaybackService, "Couldn't play this song", Toast.LENGTH_SHORT).show()
             if (++failuresInARow < 3 && player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
+        }
+    }
+
+    /**
+     * Offline, the song that couldn't load gives way to downloads: those like it first (its artist, then
+     * the most genres in common, as far as they were looked up while online), then the rest, shuffled.
+     * They go in after it, so the queue is still there when the network comes back.
+     */
+    private fun playDownloads(failed: MediaItem) {
+        val song = failed.toSong()
+        if (song.onPhone) return
+        scope.launch {
+            val songs = graph.library.downloaded.first().filter { it.id != song.id }
+            if (songs.isEmpty()) return@launch
+            val shares = HashMap<String, Map<String, Double>>()
+            for (a in songs.map { com.verza.data.mixes.Taste.cleanArtist(it.artist).lowercase() }.toSet() + com.verza.data.mixes.Taste.cleanArtist(song.artist).lowercase())
+                shares[a] = graph.genres.knownTags(a)?.let { com.verza.data.mixes.Taste.genreShares(it.genres) }.orEmpty()
+            val order = com.verza.data.mixes.Taste.likeFirst(songs, { it.artist }, song.artist, { shares[it].orEmpty() })
+            // Something else was chosen meanwhile, or it played after all.
+            if (player.currentMediaItem?.mediaId != song.id || player.playerError == null) return@launch
+            val at = player.currentMediaItemIndex + 1
+            player.addMediaItems(at, order.map(::item))
+            player.seekTo(at, 0)
+            player.prepare()
+            player.play()
+            Toast.makeText(this@PlaybackService, "You're offline. Playing your downloads", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -230,6 +275,8 @@ class PlaybackService : MediaLibraryService() {
                             .firstOrNull { f -> com.verza.data.isAlbumArt(f.art) && com.verza.data.SameSong.key(f.title, f.artist) == key }
                             ?.let { f -> graph.library.cover(song.id, f.art!!) }
                     }
+                    // Its artist's genres, for the downloads that play like it if the network goes.
+                    if (!song.onPhone && online()) com.verza.data.mixes.Taste.cleanArtist(song.artist).takeIf(String::isNotEmpty)?.let { a -> runCatching { graph.genres.tagsFor(a) } }
                 }
             }
             lookAhead()
