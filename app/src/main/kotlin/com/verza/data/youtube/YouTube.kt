@@ -188,6 +188,10 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
     suspend fun addToPlaylist(playlistId: String, videoId: String): Boolean =
         editPlaylist(playlistId) { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) }
 
+    /** [privacy] is PRIVATE, UNLISTED or PUBLIC. */
+    suspend fun setPrivacy(playlistId: String, privacy: String): Boolean =
+        editPlaylist(playlistId) { put("action", "ACTION_SET_PLAYLIST_PRIVACY"); put("playlistPrivacy", privacy) }
+
     suspend fun renamePlaylist(playlistId: String, name: String): Boolean =
         editPlaylist(playlistId) { put("action", "ACTION_SET_PLAYLIST_NAME"); put("playlistName", name) }
 

@@ -165,16 +165,30 @@ fun PageScreen(id: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     )
 }
 
-/** A playlist made in Verza: renamed or deleted from the ⋯ over its top corner. */
+/** A playlist made in Verza: shared, renamed or deleted from the ⋯ over its top corner. */
 @Composable
 private fun PlaylistMenu(id: Long, name: String, onDeleted: () -> Unit) {
-    val graph = LocalContext.current.graph
+    val context = LocalContext.current
+    val graph = context.graph
     val scope = rememberCoroutineScope()
     var shown by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<String?>(null) }   // "rename" or "delete"
     Box {
         ChromeButton(Icons.Rounded.MoreHoriz, "More") { shown = true }
         DropdownMenu(expanded = shown, onDismissRequest = { shown = false }, shape = Corner) {
+            MenuItem("Share") {
+                shown = false
+                graph.scope.launch {
+                    val link = graph.sync.shareLink(id)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        if (link == null) android.widget.Toast.makeText(context, "Couldn't get a link. Check your connection", android.widget.Toast.LENGTH_SHORT).show()
+                        else {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "$name\n$link")
+                            context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                }
+            }
             MenuItem("Rename") { shown = false; asking = "rename" }
             MenuItem("Delete playlist") { shown = false; asking = "delete" }
         }
