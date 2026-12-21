@@ -78,6 +78,8 @@ class DockState(
     val openPlayer: () -> Unit,
     /** "Downloading 3 of 12 · Yellow", while downloads run. */
     val downloads: String?,
+    /** A window 600dp wide or more (a phone on its side, an open fold): the song and the tabs share a row. */
+    val wide: Boolean = false,
 )
 
 abstract class Look(val id: String, val name: String, val note: String) {
@@ -108,7 +110,8 @@ abstract class Look(val id: String, val name: String, val note: String) {
     open val heroCorner: Dp? = null
 
     /** How far the dock reaches up from the navigation bar, with a song playing or not. */
-    open fun dockHeight(playing: Boolean): Dp = 12.dp + 62.dp + (if (playing) 10.dp + 64.dp else 0.dp) + 12.dp
+    open fun dockHeight(playing: Boolean, wide: Boolean = false): Dp =
+        if (wide) 12.dp + 64.dp + 12.dp else 12.dp + 62.dp + (if (playing) 10.dp + 64.dp else 0.dp) + 12.dp
 
     /** Lists soften into the status bar and under the dock, as content does under glass. */
     open val edgeFade: Boolean = true

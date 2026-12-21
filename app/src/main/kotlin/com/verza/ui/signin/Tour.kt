@@ -10,6 +10,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,9 +61,13 @@ internal fun Shot(@DrawableRes dark: Int, @DrawableRes light: Int, modifier: Mod
     val p = LocalPalette.current
     val shape = RoundedCornerShape(16.dp)
     val edge = if (p.dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.1f)
+    val picture = painterResource(if (p.dark) dark else light)
+    // At most half the window's height, so a phone on its side still shows the words and the button.
+    val tallest = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).dp
     Image(
-        painterResource(if (p.dark) dark else light), null, contentScale = ContentScale.FillWidth,
-        modifier = modifier.fillMaxWidth().clip(shape).border(0.5.dp, edge, shape),
+        picture, null, contentScale = ContentScale.Fit,
+        modifier = modifier.heightIn(max = tallest).widthIn(max = 520.dp)
+            .aspectRatio(picture.intrinsicSize.width / picture.intrinsicSize.height).clip(shape).border(0.5.dp, edge, shape),
     )
 }
 

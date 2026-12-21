@@ -114,7 +114,8 @@ fun Shell() {
     val now by player.state.collectAsState()
     val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // What the dock covers at the foot, so a list's last row clears it.
-    val dock = inset + look.dockHeight(now.song != null)
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    val dock = inset + look.dockHeight(now.song != null, wide)
     val open: (String) -> Unit = { id -> nav.navigate("page/$id") }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var lyricsOpen by rememberSaveable { mutableStateOf(false) }
@@ -204,7 +205,7 @@ fun Shell() {
                     // The tab a page was opened from stays lit while it's showing.
                     val current = tab
                     val downloads by context.graph.downloads.progress.collectAsState()
-                    val state = remember(current, now, downloads, route) {
+                    val state = remember(current, now, downloads, route, wide) {
                         DockState(
                             tabs = Tabs,
                             current = current,
@@ -213,6 +214,7 @@ fun Shell() {
                             openPlayer = { playerOpen = true },
                             downloads = if (!downloads.running) null else
                                 (if (downloads.sorting) "Sorting your downloads " else "Downloading ") + "${downloads.done + 1} of ${downloads.total}" + (downloads.current?.let { " · $it" } ?: ""),
+                            wide = wide,
                         )
                     }
                     look.Dock(state, Modifier.align(Alignment.BottomCenter))

@@ -39,6 +39,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -222,13 +223,41 @@ private fun AlbumPage(album: Album, list: androidx.compose.foundation.lazy.LazyL
     val graph = LocalContext.current.graph
     val player = graph.player
     val now by player.state.collectAsState()
-    LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 60.dp, bottom = 16.dp + LocalDockHeight.current)) {
-        item {
+    val foot = 16.dp + LocalDockHeight.current
+    val tracks: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        itemsIndexed(album.songs, key = { i, s -> "$i${s.id}" }) { i, song ->
+            TrackRow(i + 1, song, song.art ?: album.art, playing = song.id == now.song?.id, playlist = playlist) { player.play(album.songs, i) }
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Wide (a phone on its side, an open fold): the cover and its buttons hold still on the left
+        // while the songs scroll on the right, rather than the cover filling the screen above them.
+        val w = maxWidth
+        val h = maxHeight
+        if (w >= 600.dp && (w > h || w >= 840.dp)) Row(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.width(minOf(w * 0.42f, 420.dp)).fillMaxSize()
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 20.dp, end = 12.dp, top = 60.dp, bottom = foot),
+            ) { AlbumHeader(album, coverMax = minOf(320.dp, h * 0.36f)) }
+            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(start = 12.dp, end = 20.dp, top = 60.dp, bottom = foot)) { tracks() }
+        } else LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 60.dp, bottom = foot)) {
+            item { AlbumHeader(album) }
+            item { Hairline() }
+            tracks()
+        }
+    }
+}
+
+/** An album's or playlist's cover lit round, its name, who made it, then Play and Shuffle. */
+@Composable
+private fun AlbumHeader(album: Album, coverMax: androidx.compose.ui.unit.Dp = 320.dp) {
+    val p = LocalPalette.current
+    val player = LocalContext.current.graph.player
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // The cover lights the page round it: a blur of itself behind it, where Apple puts a grey
                 // shadow, as the desktop's Now Playing glows. Android 12 blurs; before it, the shadow.
                 val glows = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(0.72f).widthIn(max = 320.dp).aspectRatio(1f)) {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(0.72f).widthIn(max = coverMax).aspectRatio(1f)) {
                     if (glows) Box(
                         Modifier.align(Alignment.Center).requiredSize(maxWidth + 120.dp)
                             .graphicsLayer { translationY = 20.dp.toPx(); alpha = if (p.dark) 0.8f else 0.65f }
@@ -255,12 +284,6 @@ private fun AlbumPage(album: Album, list: androidx.compose.foundation.lazy.LazyL
                     Word("Shuffle", p.ink, Modifier.weight(1f), icon = Icons.Rounded.Shuffle, enabled = album.songs.isNotEmpty()) { player.shuffle(album.songs) }
                 }
             }
-        }
-        item { Hairline() }
-        itemsIndexed(album.songs, key = { i, s -> "$i${s.id}" }) { i, song ->
-            TrackRow(i + 1, song, song.art ?: album.art, playing = song.id == now.song?.id, playlist = playlist) { player.play(album.songs, i) }
-        }
-    }
 }
 
 @Composable
@@ -296,7 +319,9 @@ private fun ArtistPage(artist: Artist, list: androidx.compose.foundation.lazy.La
     val top = artist.sections.firstOrNull { s -> s.cards.isNotEmpty() && s.cards.all { it.song != null } }?.cards?.mapNotNull { it.song }.orEmpty()
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp + LocalDockHeight.current)) {
         item {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(p.surfaceHigh)) {
+            // Square on a phone; on a wide window, no taller than two thirds of it.
+            val config = androidx.compose.ui.platform.LocalConfiguration.current
+            Box(Modifier.fillMaxWidth().height(minOf(config.screenWidthDp.toFloat(), config.screenHeightDp * 0.66f).dp).background(p.surfaceHigh)) {
                 AsyncImage(artist.art?.let { artAt(it, 1200) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {

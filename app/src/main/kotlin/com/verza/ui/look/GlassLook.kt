@@ -283,12 +283,16 @@ internal fun GlassDock(state: DockState, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         state.downloads?.let { DownloadsLine(it) }
-        AnimatedVisibility(
+        // Wide, one row: on its side a phone has no height to give two capsules.
+        if (state.wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { if (state.now.song != null) GlassMiniPlayer(state.now, state.openPlayer) }
+            GlassTabBar(state.tabs, state.current, state.go)
+        } else AnimatedVisibility(
             state.now.song != null,
             enter = expandVertically(settle(), expandFrom = Alignment.Bottom) + fadeIn(enterTween()) + scaleIn(give(), initialScale = 0.9f),
             exit = shrinkVertically(settle()) + fadeOut(exitTween()),
         ) { GlassMiniPlayer(state.now, state.openPlayer) }
-        GlassTabBar(state.tabs, state.current, state.go)
+        if (!state.wide) GlassTabBar(state.tabs, state.current, state.go)
     }
 }
 

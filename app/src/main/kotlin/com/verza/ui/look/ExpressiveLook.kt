@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -189,7 +190,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Colours from the cover
     override val group: Shape = RoundedCornerShape(28.dp)
     override val heroCorner: Dp = 48.dp
 
-    override fun dockHeight(playing: Boolean): Dp = 80.dp + (if (playing) 72.dp else 0.dp)
+    override fun dockHeight(playing: Boolean, wide: Boolean): Dp = if (wide) 80.dp else 80.dp + (if (playing) 72.dp else 0.dp)
 
     override fun nowPlaying(page: Palette) = page.media ?: page
 
@@ -302,12 +303,31 @@ object ExpressiveLook : Look("expressive", "Expressive", "Colours from the cover
         val tick = com.verza.ui.kit.rememberTick(android.view.HapticFeedbackConstants.CLOCK_TICK)
         Column(modifier.fillMaxWidth()) {
             state.downloads?.let { DownloadsLine(it, p.inkMuted) }
-            AnimatedVisibility(
+            // A medium or expanded window: Material's short bar with its items centred, icon beside label,
+            // and the playing song on the same row, so a phone on its side keeps its height for the page.
+            if (state.wide) Row(Modifier.fillMaxWidth().background(p.surface).navigationBarsPadding().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { MiniPlayer(state.now, state.openPlayer) }
+                ShortNavigationBar(
+                    modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max), containerColor = p.surface,
+                    windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+                    arrangement = androidx.compose.material3.ShortNavigationBarArrangement.Centered,
+                ) {
+                    for (tab in state.tabs) {
+                        val on = tab.route == state.current
+                        ShortNavigationBarItem(
+                            selected = on, onClick = { if (!on) tick(); state.go(tab.route) },
+                            icon = { Icon(if (on) tab.icon else tab.idle ?: tab.icon, null) },
+                            label = { Text(tab.label, style = if (on) Type.Tab.copy(fontWeight = scale.labelMediumEmphasized.fontWeight) else Type.Tab) },
+                            iconPosition = androidx.compose.material3.NavigationItemIconPosition.Start,
+                        )
+                    }
+                }
+            } else AnimatedVisibility(
                 state.now.song != null,
                 enter = expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Bottom) + fadeIn(motion.defaultEffectsSpec()),
                 exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
             ) { MiniPlayer(state.now, state.openPlayer) }
-            ShortNavigationBar(containerColor = p.surface) {
+            if (!state.wide) ShortNavigationBar(containerColor = p.surface) {
                 for (tab in state.tabs) {
                     val on = tab.route == state.current
                     ShortNavigationBarItem(

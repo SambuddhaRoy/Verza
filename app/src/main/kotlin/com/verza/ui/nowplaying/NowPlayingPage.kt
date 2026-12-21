@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -207,6 +208,8 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                         val queued = now
                         val keys = HashMap<String, Int>().let { seen -> queued.queue.map { q -> q.id + "#" + seen.merge(q.id, 1, Int::plus) } }
                         item {
+                            // Wider than tall (a phone on its side, an open fold): the cover beside the controls.
+                            val wide = maxWidth > pageHeight * 1.15f
                             Column(Modifier.fillMaxWidth().height(pageHeight).padding(horizontal = 24.dp)) {
                                 // The grabber: says the sheet can be pulled down, and closes it when pressed.
                                 Box(
@@ -221,7 +224,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                         alpha = 0.45f + 0.5f * f
                                     }.clip(CircleShape).background(InkFaint))
                                 }
-                                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Split(wide, cover = { m -> BoxWithConstraints(m, contentAlignment = Alignment.Center) {
                                     val side = minOf(maxWidth, maxHeight) * 0.96f
                                     val rest by animateFloatAsState(if (now.playing) 1f else 0.9f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow), label = "rest")
                                     // A flick toward the computer sends the cover flying off the top, and the music with it;
@@ -239,8 +242,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                     ) {
                                         look.NowPlayingCover(art, side, rest, 0f, flick.fly.value, flick.label)
                                     }
-                                }
-                                Spacer(Modifier.height(20.dp))
+                                } }) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Title(com.verza.data.shownTitle(song.title, song.artist), still)
@@ -283,6 +285,7 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                                 // Said once there's somewhere to flick to: the gesture can't be seen otherwise.
                                 if (target != null) Text("Flick toward ${target.name} to play there", style = Type.Small, color = InkSoft,
                                     modifier = Modifier.fillMaxWidth().clickable(onClick = flick.send).padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
                                 Spacer(Modifier.navigationBarsPadding().height(12.dp))
                             }
                         }
@@ -299,6 +302,20 @@ fun NowPlayingPage(flick: FlickState, onClose: () -> Unit, onOpen: (String) -> U
                 Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (list.firstVisibleItemIndex > 0) 1f else 0f }.background(Brush.verticalGradient(0f to dark.canvas, 1f to dark.canvas.copy(alpha = 0f))).statusBarsPadding().height(24.dp))
             } },
         )
+    }
+}
+
+/** The cover over the controls, or beside them when [wide]. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.Split(wide: Boolean, cover: @Composable (Modifier) -> Unit, controls: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    if (wide) Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        cover(Modifier.weight(1f).fillMaxHeight())
+        Spacer(Modifier.width(32.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) { controls() }
+    } else {
+        cover(Modifier.weight(1f).fillMaxWidth())
+        Spacer(Modifier.height(20.dp))
+        controls()
     }
 }
 
