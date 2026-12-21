@@ -77,12 +77,16 @@ class PlaybackService : MediaLibraryService() {
     private var mixDj = false
     private var noSilence = false
     private var fadeSeconds = 0
+    /** Settings' Loudness: every song at YouTube's level, by its own figure. */
+    private var evenOut = false
 
     // How long the current song has actually played, for Your Sound.
     private var listening: String? = null
     private var listenedMs = 0L
     private var playingSince = 0L
     private var failuresInARow = 0
+    /** Songs given a second look after a failure, until something plays. */
+    private val retried = HashSet<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -90,6 +94,7 @@ class PlaybackService : MediaLibraryService() {
         resolver = Resolver(graph)
         mixSongs = MixSongs(this, graph.http) { id, hint -> resolver.where(id, hint) }
         resolver.local = mixSongs::file
+        resolver.heard = { scope.launch { levels(0); levels(1) } }
         val upstream = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(graph.http))
         // One audio session for both decks, so the equaliser is on whichever is playing.
         val audioSession = Util.generateAudioSessionIdV21(this)
@@ -145,9 +150,10 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             val s = graph.settings
-            kotlinx.coroutines.flow.combine(s.eqOn.flow, s.eqBands.flow, s.bass.flow, s.loudness.flow) { on, bands, bass, loud -> EqConfig(on, bands, bass, loud) }
+            kotlinx.coroutines.flow.combine(s.eqOn.flow, s.eqBands.flow, s.bass.flow) { on, bands, bass -> EqConfig(on, bands, bass) }
                 .collect { graph.effects.apply(it) }
         }
+        scope.launch { graph.settings.loudness.flow.collect { evenOut = it; levels(0); levels(1) } }
         scope.launch { while (true) { delay(20_000); saveQueue() } }
         // Downloaded artists' genres, looked up while online, for what plays when it isn't (playDownloads).
         // Known ones answer from the cache; a new download's artist is asked for as it arrives.
@@ -165,6 +171,22 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
         }
+    }
+
+    /**
+     * The deck's song and the next at their levels: YouTube's figure is how far above its playback level a
+     * song is, so it's turned down by that, or up by at most 4 dB (the sink bends what would clip). A song
+     * with no figure yet plays as it is, and moves when one comes.
+     */
+    private fun levels(deck: Int) {
+        val p = decks[deck]
+        fun at(i: Int): Float {
+            if (!evenOut || i == C.INDEX_UNSET || i >= p.mediaItemCount) return 1f
+            val db = resolver.loudness(p.getMediaItemAt(i).mediaId) ?: return 1f
+            return Math.pow(10.0, (-db).coerceIn(-12f, 4f) / 20.0).toFloat()
+        }
+        sinks[deck].levelNow = at(p.currentMediaItemIndex)
+        sinks[deck].levelNext = at(p.nextMediaItemIndex)
     }
 
     private fun endOfSong() = graph.player.sleep.value.let { it != null && it.atMs == null }
@@ -191,6 +213,7 @@ class PlaybackService : MediaLibraryService() {
         private val mine get() = deck == activeDeck
 
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            levels(deck)
             if (!mine) return
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) mixer.cancel("another song chosen")
             transitioned(item)
@@ -212,12 +235,13 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!mine) return
-            if (isPlaying) { playingSince = SystemClock.elapsedRealtime(); failuresInARow = 0 } else countListen()
+            if (isPlaying) { playingSince = SystemClock.elapsedRealtime(); failuresInARow = 0; retried.clear() } else countListen()
         }
 
         // A new queue, or shuffle turned on, changes which songs come next.
-        override fun onTimelineChanged(timeline: Timeline, reason: Int) { if (mine) lookAhead() }
-        override fun onShuffleModeEnabledChanged(enabled: Boolean) { if (mine) lookAhead() }
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) { levels(deck); if (mine) lookAhead() }
+        override fun onShuffleModeEnabledChanged(enabled: Boolean) { levels(deck); if (mine) lookAhead() }
+        override fun onRepeatModeChanged(repeatMode: Int) { levels(deck) }
 
         override fun onPlayerError(error: PlaybackException) {
             if (!mine) { mixer.cancel("the next song failed: " + error.errorCodeName); return }
@@ -228,6 +252,8 @@ class PlaybackService : MediaLibraryService() {
             // Offline, a failure doesn't skip: that would walk the whole queue away while there's no
             // network. Downloads play instead, or with none it pauses.
             if (!online()) { player.currentMediaItem?.let(::playDownloads); return }
+            // YouTube refuses a link now and then that it serves when asked again: one more look first.
+            if (retried.add(id)) { player.prepare(); return }
             Toast.makeText(this@PlaybackService, "Couldn't play this song", Toast.LENGTH_SHORT).show()
             if (++failuresInARow < 3 && player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
         }

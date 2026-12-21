@@ -1,6 +1,5 @@
 package com.verza.playback
 
-import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
@@ -64,13 +63,17 @@ class Mixer(
         var started = 0L
         var measured = false
         var worst = 0.0
+        var nudged = 0L
     }
 
     private var mix: Mix? = null
     private var last = ""
     private var salt = (System.nanoTime() and 0xffffffffL)
     private var ramped = false
-    private val handler = Handler(Looper.getMainLooper())
+    // Asynchronous, so the moment the next song starts isn't held behind the UI's frames (a frame's sync
+    // barrier holds every ordinary message): the old song stops at its sample whatever, so a late start
+    // was heard as a gap.
+    private val handler = androidx.core.os.HandlerCompat.createAsync(Looper.getMainLooper())
     private var loop: Job? = null
     private var glide: Job? = null
 
@@ -228,7 +231,7 @@ class Mixer(
         val lead = (m.plan.startAt - a.currentPosition / 1000.0)
         val k = ((11 - lead) / 8).coerceIn(0.0, 1.0)
         val want = (1 + (m.up - 1) * k).toFloat()
-        if (abs(a.playbackParameters.speed - want) > 0.0005f) a.playbackParameters = PlaybackParameters(want)
+        if (abs(a.playbackParameters.speed - want) > 0.002f || (k >= 1.0 && a.playbackParameters.speed != want)) a.playbackParameters = PlaybackParameters(want)
         ramped = true
     }
     private fun unramp() {
@@ -354,8 +357,15 @@ class Mixer(
         var wantIn = (if (m.up > 1) 1.0 else p.rate) * (1 + c)
         var wantOut = m.up
         if (wantIn < 1) { wantOut = m.up / wantIn; wantIn = 1.0 }
-        if (abs(b.playbackParameters.speed - wantIn) > 0.0004) b.playbackParameters = PlaybackParameters(wantIn.toFloat())
-        if (abs(a.playbackParameters.speed - wantOut) > 0.0004) a.playbackParameters = PlaybackParameters(wantOut.toFloat())
+        // Each speed change drains the deck's time stretch, which can be heard: only a change worth making,
+        // and not more than a couple of times a second.
+        val now = SystemClock.elapsedRealtime()
+        if (now - m.nudged < 400) return
+        val moveIn = abs(b.playbackParameters.speed - wantIn) > 0.0015
+        val moveOut = abs(a.playbackParameters.speed - wantOut) > 0.0015
+        if (moveIn) b.playbackParameters = PlaybackParameters(wantIn.toFloat())
+        if (moveOut) a.playbackParameters = PlaybackParameters(wantOut.toFloat())
+        if (moveIn || moveOut) m.nudged = now
     }
 
     /** The old song gone: its deck stopped, the new one's program off, its speed easing back to its own. */
@@ -372,9 +382,9 @@ class Mixer(
         glide = scope.launch {
             while (isActive) {
                 val r = b.playbackParameters.speed
-                if (active() != m.to || abs(r - 1f) <= 0.0025f) { if (active() == m.to) b.playbackParameters = PlaybackParameters(1f); break }
-                b.playbackParameters = PlaybackParameters(r + if (r < 1f) 0.0025f else -0.0025f)
-                delay(250)
+                if (active() != m.to || abs(r - 1f) <= 0.005f) { if (active() == m.to) b.playbackParameters = PlaybackParameters(1f); break }
+                b.playbackParameters = PlaybackParameters(r + if (r < 1f) 0.005f else -0.005f)
+                delay(500)
             }
         }
     }

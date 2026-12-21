@@ -52,7 +52,7 @@ fun EqualizerPage(onBack: () -> Unit) {
     val stored by s.eqBands.flow.collectAsState(initial = emptyList())
     val preset by s.eqPreset.flow.collectAsState(initial = "")
     val bass by s.bass.flow.collectAsState(initial = 0)
-    val loud by s.loudness.flow.collectAsState(initial = false)
+    val loud by s.loudness.flow.collectAsState(initial = true)
     val bands = List(layout.bandCount) { stored.getOrElse(it) { 0 } }
 
     com.verza.ui.kit.Glassed(androidx.compose.ui.graphics.Color.Transparent, Modifier.fillMaxSize(), content = {
@@ -98,8 +98,8 @@ fun EqualizerPage(onBack: () -> Unit) {
         item {
             Row(Modifier.fillMaxWidth().clickable { scope.launch { s.loudness.set(!loud) } }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Loudness", style = Type.RowTitle, color = p.ink)
-                    Text("Lifts quiet songs toward a steadier level", style = Type.RowSubtitle, color = p.inkMuted)
+                    Text("Even out loudness", style = Type.RowTitle, color = p.ink)
+                    Text("Plays every song at about the same level, so none jumps out", style = Type.RowSubtitle, color = p.inkMuted)
                 }
                 Switch(loud, onCheckedChange = null)
             }

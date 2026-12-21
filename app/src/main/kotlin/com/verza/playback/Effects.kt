@@ -2,7 +2,6 @@ package com.verza.playback
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
-import android.media.audiofx.LoudnessEnhancer
 import android.util.Log
 import com.verza.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,15 +37,14 @@ data class EqConfig(
     val eqEnabled: Boolean = false,
     val bandLevelsMb: List<Int> = emptyList(),
     val bassStrength: Int = 0,        // 0..1000 (0 = off)
-    val loudnessEnabled: Boolean = false,
 ) {
     /** True when nothing is engaged — lets the controller skip attaching any effect to the chain. */
     fun isDefault(): Boolean =
-        !eqEnabled && bassStrength == 0 && !loudnessEnabled && bandLevelsMb.all { it == 0 }
+        !eqEnabled && bassStrength == 0 && bandLevelsMb.all { it == 0 }
 }
 
 /**
- * Owns the platform audio effects (Equalizer, BassBoost, LoudnessEnhancer) bound to ExoPlayer's
+ * Owns the platform audio effects (Equalizer, BassBoost) bound to ExoPlayer's
  * audio session. Lives in :app — the session id is published by the player and read here, so no
  * effect plumbing crosses into the :player module.
  *
@@ -56,14 +54,13 @@ data class EqConfig(
  * Both decks (PlaybackService: the player and the one a mix brings the next song in on) share one audio
  * session, so these apply to whichever is playing, and to both while one song goes into the next. The
  * mix's own sound (fades, the bass swap, echoes, rolls) is Deck.kt's. This suite covers the tonal half
- * of "sound quality": EQ, bass, and loudness.
+ * of "sound quality": EQ and bass. Evening songs out is DeckSink's, by each song's own figure.
  */
 class AudioEffectsController {
 
     private var sessionId = 0
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
-    private var loudness: LoudnessEnhancer? = null
     private var lastConfig = EqConfig()
     private var metadataProbed = false
 
@@ -117,7 +114,6 @@ class AudioEffectsController {
         try {
             equalizer = Equalizer(EFFECT_PRIORITY, sessionId)
             bassBoost = BassBoost(EFFECT_PRIORITY, sessionId)
-            loudness = LoudnessEnhancer(sessionId)
             equalizer?.let { _metadata.value = readMetadata(it); metadataProbed = true }
         } catch (t: Throwable) {
             if (BuildConfig.DEBUG) Log.e(TAG, "AudioFx init failed: ${t.javaClass.simpleName}: ${t.message}", t)
@@ -151,21 +147,13 @@ class AudioEffectsController {
                 }
             }
         }
-        runCatching {
-            loudness?.let { le ->
-                le.enabled = config.loudnessEnabled
-                if (config.loudnessEnabled) le.setTargetGain(LOUDNESS_TARGET_MB)
-            }
-        }
     }
 
     private fun releaseEffects() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
-        runCatching { loudness?.release() }
         equalizer = null
         bassBoost = null
-        loudness = null
     }
 
     private fun readMetadata(eq: Equalizer): EqMetadata {
@@ -183,6 +171,5 @@ class AudioEffectsController {
     companion object {
         private const val TAG = "VerzaAudioFx"
         private const val EFFECT_PRIORITY = 0
-        private const val LOUDNESS_TARGET_MB = 700 // gentle, headroom-safe lift for quiet tracks
     }
 }

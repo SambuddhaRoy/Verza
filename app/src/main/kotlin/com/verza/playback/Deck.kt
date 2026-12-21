@@ -213,6 +213,8 @@ class DeckFx(private val rate: Int, private val channels: Int, private val p: Mi
  * where the buffer's time is the song's own: so a cut, a roll or the bass swap lands on the song's beat to
  * the sample, whatever the speed or the device's latency. Without a program it passes everything through.
  * A decoder's buffers are read-only, so a buffer with a program on it goes on as a worked copy.
+ * It also evens songs out: each song at its own level ([levelNow]), the next taken up as its first buffer
+ * comes ([levelNext]), so a song gapless after another starts at its own level to the sample.
  */
 @OptIn(UnstableApi::class)
 class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
@@ -227,6 +229,12 @@ class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var pending: ByteBuffer? = null
     private var copy: ByteBuffer = ByteBuffer.allocateDirect(0)
     private var scratch = FloatArray(0)
+    /** The song playing's level and the next one's, as gains (1 leaves it be); set by the service. */
+    @Volatile var levelNow = 1f
+    @Volatile var levelNext = 1f
+    /** The level applied, easing to [levelNow]; and whether the next stream is the first since a flush. */
+    private var gain = 1f
+    private var fresh = true
 
     /** The mix's program for the song this deck is on now; null puts it back as it plays outside a mix. */
     fun program(p: MixProgram?) {
@@ -243,6 +251,11 @@ class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     }
 
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+        // A new stream with nothing flushed between is the next song gapless: it takes the next one's level.
+        // After a flush (a seek, a new queue) the service has already set the song's own.
+        if (!fresh && outputStreamOffsetUs != stream) levelNow = levelNext
+        if (fresh) gain = levelNow
+        fresh = false
         stream = outputStreamOffsetUs
         super.setOutputStreamOffsetUs(outputStreamOffsetUs)
     }
@@ -250,11 +263,13 @@ class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun flush() {
         fx?.reset()
         pending = null
+        fresh = true
         super.flush()
     }
 
     override fun reset() {
         pending = null
+        fresh = true
         super.reset()
     }
 
@@ -262,7 +277,8 @@ class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         val give = pending ?: run {
             val p = program
             if (p != null && p.stream == Long.MIN_VALUE) p.stream = stream
-            if (p != null && p.stream == stream) runOn(buffer, presentationTimeUs, p) ?: buffer else buffer
+            val mine = p?.takeIf { it.stream == stream }
+            if (mine != null || levelNow != 1f || gain != 1f) runOn(buffer, presentationTimeUs, mine) ?: buffer else buffer
         }
         val taken = super.handleBuffer(give, presentationTimeUs, encodedAccessUnitCount)
         pending = if (taken) null else give
@@ -270,14 +286,13 @@ class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     }
 
     /** The buffer with the program run over it, as a copy; null to hand the buffer on as it is. */
-    private fun runOn(buffer: ByteBuffer, ptsUs: Long, p: MixProgram): ByteBuffer? {
+    private fun runOn(buffer: ByteBuffer, ptsUs: Long, p: MixProgram?): ByteBuffer? {
         val bytes = when (encoding) { C.ENCODING_PCM_16BIT -> 2; C.ENCODING_PCM_FLOAT -> 4; else -> return null }
         if (channels <= 0 || rate <= 0) return null
-        if (fxFor !== p) {
+        if (p != null && fxFor !== p) {
             fx = DeckFx(rate, channels, p); fxFor = p
             if (com.verza.BuildConfig.DEBUG) android.util.Log.d("VerzaMix", "program on at ${"%.3f".format((ptsUs - stream) / 1e6)} s of the song ($rate Hz, $channels ch, enc $encoding)")
         }
-        val fx = fx ?: return null
         val start = buffer.position()
         val size = buffer.limit() - start
         val frames = size / (bytes * channels)
@@ -287,8 +302,8 @@ class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         val src = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         if (bytes == 2) for (i in 0 until n) scratch[i] = src.getShort(start + 2 * i) / 32768f
         else for (i in 0 until n) scratch[i] = src.getFloat(start + 4 * i)
-        val f0 = Math.round((ptsUs - stream) * rate / 1_000_000.0)
-        fx.run(scratch, frames, f0)
+        if (p != null) fx?.run(scratch, frames, Math.round((ptsUs - stream) * rate / 1_000_000.0))
+        level(frames)
         if (copy.capacity() < size) copy = ByteBuffer.allocateDirect(size).order(ByteOrder.LITTLE_ENDIAN)
         copy.clear()
         copy.limit(size)
@@ -298,5 +313,26 @@ class DeckSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         for (i in frames * bytes * channels until size) copy.put(i, buffer.get(start + i))
         copy.position(0)
         return copy
+    }
+
+    /** The song's level over [scratch], eased over about 100 ms when it changes, softly held under full scale. */
+    private fun level(frames: Int) {
+        val target = levelNow
+        if (target == 1f && gain == 1f) return
+        val step = 10f / rate
+        for (f in 0 until frames) {
+            if (gain != target) gain = if (gain < target) minOf(target, gain + step) else maxOf(target, gain - step)
+            for (c in 0 until channels) {
+                val i = f * channels + c
+                scratch[i] = if (gain > 1f) soft(scratch[i] * gain) else scratch[i] * gain
+            }
+        }
+    }
+
+    /** Above 0.9 a lifted song is bent toward full scale rather than clipped. */
+    private fun soft(x: Float): Float {
+        val a = kotlin.math.abs(x)
+        if (a <= 0.9f) return x
+        return kotlin.math.sign(x) * (0.9f + 0.1f * kotlin.math.tanh((a - 0.9f) / 0.1f))
     }
 }

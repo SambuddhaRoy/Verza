@@ -86,7 +86,8 @@ class Settings(private val context: Context) {
     /** An EqPreset name, or empty for the listener's own curve. */
     val eqPreset = Setting(context, stringPreferencesKey("eq_preset"), "")
     val bass = int("bass_strength", 0)
-    val loudness = bool("loudness_enabled", false)
+    /** Each song at YouTube's level (DeckSink). On at first, as YouTube Music has it; the old flat lift's key is left behind. */
+    val loudness = bool("even_out_loudness", true)
 
     val sources = JsonSetting(context, "addon_sources", ListSerializer(Source.serializer()), emptyList())
     val sourcesOnMobileData = bool("addons_on_mobile_data", false)

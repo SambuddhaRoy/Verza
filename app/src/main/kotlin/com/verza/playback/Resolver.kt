@@ -45,6 +45,12 @@ class Resolver(private val graph: Graph) : ResolvingDataSource.Resolver {
     /** URLs a load failed on. YouTube's are bound to the network that asked, so a change kills them all. */
     private val deadUrls = ConcurrentHashMap.newKeySet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** YouTube's loudness figure for each song it's been asked about (Stream.loudnessDb), and whom to tell of a new one. */
+    private val loud = ConcurrentHashMap<String, Float>()
+    private val askedLoud = ConcurrentHashMap.newKeySet<String>()
+    var heard: (String) -> Unit = {}
+
+    fun loudness(id: String): Float? = loud[id]
 
     /** A song's file fetched whole for mixing (MixSongs), played in place of the network. */
     var local: (String) -> String? = { null }
@@ -88,7 +94,11 @@ class Resolver(private val graph: Graph) : ResolvingDataSource.Resolver {
             if (!raw.startsWith(SCHEME)) continue
             val id = raw.removePrefix(SCHEME).substringBefore('?')
             if (usable(id) != null) continue
-            scope.launch { if (graph.phone.copyOf(song(id, uri)) == null) runCatching { lookup(id, uri).await() } }
+            scope.launch {
+                if (graph.phone.copyOf(song(id, uri)) == null) runCatching { lookup(id, uri).await() }
+                // A download plays as it is, but is evened out with the rest by YouTube's figure: asked once.
+                else if (!loud.containsKey(id) && askedLoud.add(id)) runCatching { graph.streams.resolve(id)?.let { keepLoudness(id, it) } }
+            }
         }
     }
 
@@ -135,7 +145,12 @@ class Resolver(private val graph: Graph) : ResolvingDataSource.Resolver {
                 durationMs = hint.getQueryParameter("d")?.toLongOrNull() ?: 0,
             )?.let { return Found(it, System.currentTimeMillis(), fromSource = true) }
         }
-        return graph.streams.resolve(id)?.let { Found(it.url, System.currentTimeMillis(), fromSource = false) }
+        return graph.streams.resolve(id)?.let { keepLoudness(id, it); Found(it.url, System.currentTimeMillis(), fromSource = false) }
+    }
+
+    private fun keepLoudness(id: String, s: com.verza.data.youtube.Stream) {
+        val db = s.loudnessDb ?: return
+        if (loud.put(id, db) != db) heard(id)
     }
 
     /** Sources are asked when there are any, and not on mobile data unless the listener allowed it. */
