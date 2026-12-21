@@ -327,12 +327,13 @@ fun Slider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Mo
     val colors = androidx.compose.material3.SliderDefaults.colors(
         thumbColor = Color.White, activeTrackColor = p.accent, inactiveTrackColor = Color(0xFF787880).copy(alpha = if (p.dark) 0.36f else 0.2f),
     )
-    // Material 1.5 takes a drawn thumb and track only through a SliderState. It follows the value given,
-    // except while it's being dragged.
+    // Material 1.5 takes a drawn thumb and track only through a SliderState, and given onValueChange it
+    // leaves moving the knob to us: it's moved here as it's dragged (until 2.13.0 it wasn't, so a drag did
+    // nothing and only a tap moved it). It follows the value given when that changes, unless held.
     val state = androidx.compose.runtime.remember(valueRange) { androidx.compose.material3.SliderState(value, 0, valueRange) }
-    androidx.compose.runtime.SideEffect { if (!state.isDragging && state.value != value) state.value = value }
+    androidx.compose.runtime.LaunchedEffect(value) { if (!state.isDragging) state.value = value }
     androidx.compose.material3.Slider(
-        state = state, onValueChange = onValueChange, modifier = modifier, colors = colors,
+        state = state, onValueChange = { state.value = it; onValueChange(it) }, modifier = modifier, colors = colors,
         thumb = { Box(Modifier.size(26.dp).shadow(4.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(Color.White, CircleShape)) },
         track = { st ->
             androidx.compose.material3.SliderDefaults.Track(sliderState = st, colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp, modifier = Modifier.height(4.dp))
