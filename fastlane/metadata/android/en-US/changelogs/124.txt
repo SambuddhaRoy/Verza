@@ -1,0 +1,7 @@
+Search finds what you meant, and artists show everything they've made.
+
+- Search for an artist and they come up first. Songs that don't match are gone.
+- See every album, single and EP an artist has made.
+- Songs play at an even loudness.
+- Turn your phone sideways or open your fold, and Verza uses the whole screen.
+- Fixed: some songs wouldn't play, and sliders didn't follow your finger.
