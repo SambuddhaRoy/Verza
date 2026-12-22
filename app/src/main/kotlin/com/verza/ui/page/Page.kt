@@ -96,6 +96,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -106,7 +107,30 @@ sealed interface PageContent {
     data class Failed(val message: String) : PageContent
 }
 
-class PageModel(graph: Graph, id: String) : ViewModel() {
+/** An artist's whole shelf, opened in place: [all] is null until it has come. */
+data class Records(val all: List<com.verza.data.Card>? = null, val open: Boolean = false, val loading: Boolean = false, val sort: String = "Newest")
+
+class PageModel(private val graph: Graph, id: String) : ViewModel() {
+    private val _records = MutableStateFlow<Map<String, Records>>(emptyMap())
+    /** The shelves opened out, by title. */
+    val records: StateFlow<Map<String, Records>> = _records.asStateFlow()
+
+    private fun change(title: String, to: (Records) -> Records) = _records.update { it + (title to to(it[title] ?: Records())) }
+    fun sort(title: String, sort: String) = change(title) { it.copy(sort = sort) }
+
+    /** Opens [section] out into every one of the artist's, or closes it again. */
+    fun toggle(section: Section, failed: () -> Unit) {
+        val now = _records.value[section.title] ?: Records()
+        if (now.loading) return
+        if (now.open || now.all != null) return change(section.title) { it.copy(open = !it.open) }
+        change(section.title) { it.copy(loading = true) }
+        viewModelScope.launch {
+            val all = runCatching { graph.youtube.records(section.more!!) }.getOrNull()?.takeIf { it.isNotEmpty() }
+            change(section.title) { it.copy(all = all, open = all != null, loading = false) }
+            if (all == null) failed()
+        }
+    }
+
     private val _content = MutableStateFlow<PageContent?>(null)
     val content: StateFlow<PageContent?> = _content.asStateFlow()
 
@@ -148,7 +172,7 @@ fun PageScreen(id: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
                 null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = p.accent)
                 is PageContent.Failed -> Empty(c.message)
                 is PageContent.OfAlbum -> AlbumPage(c.album, list, playlist = id.removePrefix("pl:").takeIf { id.startsWith("pl:") }?.toLongOrNull())
-                is PageContent.OfArtist -> ArtistPage(c.artist, list, onOpen)
+                is PageContent.OfArtist -> ArtistPage(c.artist, list, model, onOpen)
             }
         },
         glass = {
@@ -313,9 +337,11 @@ private fun TrackRow(number: Int, song: Song, art: String?, playing: Boolean, pl
 
 /** The artist's picture, the width of the page with their name over its foot, then their shelves. */
 @Composable
-private fun ArtistPage(artist: Artist, list: androidx.compose.foundation.lazy.LazyListState, onOpen: (String) -> Unit) {
+private fun ArtistPage(artist: Artist, list: androidx.compose.foundation.lazy.LazyListState, model: PageModel, onOpen: (String) -> Unit) {
     val p = LocalPalette.current
-    val player = LocalContext.current.graph.player
+    val context = LocalContext.current
+    val player = context.graph.player
+    val records by model.records.collectAsState()
     val top = artist.sections.firstOrNull { s -> s.cards.isNotEmpty() && s.cards.all { it.song != null } }?.cards?.mapNotNull { it.song }.orEmpty()
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp + LocalDockHeight.current)) {
         item {
@@ -335,13 +361,63 @@ private fun ArtistPage(artist: Artist, list: androidx.compose.foundation.lazy.La
             }
         }
         for (section in artist.sections) {
-            item(key = "t" + section.title) { SectionTitle(section.title.lowercase(), Modifier.padding(horizontal = 20.dp)) }
-            if (section.cards.all { it.song != null }) {
+            val songsHere = section.cards.all { it.song != null }
+            val whole = records[section.title] ?: Records()
+            item(key = "t" + section.title) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(section.title, Modifier.weight(1f))
+                    if (section.more != null) com.verza.ui.kit.SmallWord(
+                        if (whole.loading) "Loading…" else if (whole.open) "Show less" else "See all", p.accent,
+                        label = (if (whole.open) "Show fewer " else "See all ") + section.title,
+                    ) {
+                        if (songsHere) onOpen(section.more)
+                        else model.toggle(section) { android.widget.Toast.makeText(context, "Couldn't load them. Try again", android.widget.Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }
+            if (whole.open && whole.all != null) everyRecord(section.title, whole, onSort = { model.sort(section.title, it) }, onOpen)
+            else if (songsHere) {
                 val songs = section.cards.mapNotNull { it.song }
                 items(section.cards.take(5), key = { section.title + it.song!!.id }) { card ->
                     ListRow(card.title, card.subtitle, art = card.art?.let { artAt(it, 226) }, modifier = Modifier.padding(horizontal = 20.dp), onClick = { player.play(songs, songs.indexOf(card.song)) }, trailing = { SongMenu(card.song!!) })
                 }
             } else item(key = "r" + section.title) { Shelf(section, onOpen) }
+        }
+    }
+}
+
+private val RecordSorts = listOf("Newest", "Oldest", "A–Z")
+private val RecordYear = Regex("""\b(?:19|20)\d{2}\b""")
+
+/** Every one of an artist's records in the order picked, the year or letter a run starts at over it, as the Library lists albums. */
+private fun androidx.compose.foundation.lazy.LazyListScope.everyRecord(title: String, records: Records, onSort: (String) -> Unit, onOpen: (String) -> Unit) {
+    fun year(c: com.verza.data.Card) = RecordYear.findAll(c.subtitle).lastOrNull()?.value?.toInt() ?: 0
+    val all = records.all.orEmpty()
+    val sorted = when (records.sort) {
+        "Oldest" -> all.sortedBy { c -> year(c).takeIf { it > 0 } ?: 9999 }
+        "A–Z" -> all.sortedWith(compareBy(com.verza.ui.library.byName) { it.title })
+        else -> all.sortedByDescending(::year)
+    }
+    item(key = "s$title") {
+        val p = LocalPalette.current
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${all.size} in all", style = Type.Small, color = p.inkMuted)
+            Spacer(Modifier.weight(1f))
+            Box {
+                var open by remember { mutableStateOf(false) }
+                Text("${records.sort} ▾", style = Type.RowSubtitle, color = p.accent,
+                    modifier = Modifier.clickable { open = true }.semantics { role = Role.DropdownList }.padding(vertical = 14.dp))
+                DropdownMenu(open, onDismissRequest = { open = false }) {
+                    for (s in RecordSorts) MenuItem(s) { onSort(s); open = false }
+                }
+            }
+        }
+    }
+    val runs = sorted.groupBy { if (records.sort == "A–Z") com.verza.ui.library.letter(it.title).uppercase() else year(it).takeIf { y -> y > 0 }?.toString() ?: "No year" }
+    for ((name, cards) in runs) {
+        item(key = "g$title$name") { Text(name, style = Type.Section.copy(fontSize = 20.sp, lineHeight = 25.sp), color = LocalPalette.current.ink, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 2.dp)) }
+        items(cards, key = { "e$title${it.page}" }) { card ->
+            ListRow(card.title, card.subtitle, art = card.art?.let { artAt(it, 226) }, modifier = Modifier.padding(horizontal = 20.dp), onClick = { card.page?.let(onOpen) })
         }
     }
 }

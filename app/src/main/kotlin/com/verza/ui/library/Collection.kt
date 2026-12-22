@@ -174,8 +174,8 @@ private val SORTS = linkedMapOf(
 
 private val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
 internal fun sortName(s: String) = s.trim().replace(Regex("^the\\s+", RegexOption.IGNORE_CASE), "")
-private fun letter(s: String): String = sortName(s).firstOrNull()?.takeIf { it.isLetter() }?.lowercase() ?: "#"
-private val byName = Comparator<String> { a, b -> collator.compare(sortName(a), sortName(b)) }
+internal fun letter(s: String): String = sortName(s).firstOrNull()?.takeIf { it.isLetter() }?.lowercase() ?: "#"
+internal val byName = Comparator<String> { a, b -> collator.compare(sortName(a), sortName(b)) }
 private fun mainArtist(s: String) = s.split(Regex(",|\\s&\\s|\\s(?:feat|ft)\\.?\\s", RegexOption.IGNORE_CASE)).first().trim().ifEmpty { "unknown artist" }
 private val month = DateTimeFormatter.ofPattern("MMMM yyyy")
 private fun monthOf(sec: Long) = if (sec <= 0) "earlier" else Instant.ofEpochSecond(sec).atZone(ZoneId.systemDefault()).format(month).lowercase()

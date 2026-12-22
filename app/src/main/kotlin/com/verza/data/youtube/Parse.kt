@@ -56,24 +56,8 @@ internal fun parseResultRow(row: JsonObject): Card? {
     return Card(title = title, subtitle = subtitle, art = row.thumbnail(), song = song, page = if (song == null) page else null)
 }
 
-internal fun parseResults(response: JsonElement): List<Card> {
-    // The songs under an artist's top-result card name no artist ("Song • 4:19"): the card is the
-    // artist. Without this they were saved as "Unknown artist" when played.
-    val artistOf = HashMap<String, String>()
-    for (shelf in response.findAll("musicCardShelfRenderer")) {
-        val name = shelf["title"].firstRunText() ?: continue
-        val isArtist = shelf["subtitle"].runTexts().firstOrNull() == "Artist"
-        if (!isArtist) continue
-        for (row in shelf.findAll("musicResponsiveListItemRenderer")) parseSongRow(row)?.let { artistOf[it.id] = name }
-    }
-    return response.findAll("musicResponsiveListItemRenderer").mapNotNull(::parseResultRow)
-        .map { c ->
-            val name = c.song?.let { artistOf[it.id] }
-            if (name == null || c.song.artist != "Unknown artist") c
-            else c.copy(subtitle = (listOf(name) + c.subtitle.split(" • ").filter { it.isNotBlank() }).joinToString(" • "), song = c.song.copy(artist = name))
-        }
-        .distinctBy { it.song?.id ?: it.page ?: it.title }
-}
+internal fun parseResults(response: JsonElement): List<Card> =
+    response.findAll("musicResponsiveListItemRenderer").mapNotNull(::parseResultRow).distinctBy { it.song?.id ?: it.page ?: it.title }
 
 /** A card on a shelf (`musicTwoRowItemRenderer`): a song, or a page. */
 private fun parseTwoRow(item: JsonObject): Card? {
@@ -101,8 +85,21 @@ internal fun parseSections(response: JsonElement): List<Section> =
                 ?: (o["musicResponsiveListItemRenderer"] as? JsonObject)?.let(::parseSongRow)
                     ?.let { Card(it.title, it.artist, it.art, song = it) }
         }.distinctBy { it.song?.id ?: it.page ?: it.title }
-        if (cards.isEmpty()) null else Section(title, cards)
+        // Behind an artist's ten albums or singles, all of them; behind their five songs, a playlist of the rest.
+        val rest = (shelf["header"]?.findFirst("moreContentButton") ?: shelf["bottomEndpoint"])?.findFirst("browseEndpoint")
+        val id = rest.child("browseId").string.orEmpty()
+        val more = when {
+            id.startsWith("MPAD") -> id + "?" + rest.child("params").string.orEmpty()
+            id.startsWith("VL") && cards.all { it.song != null } -> id
+            else -> null
+        }
+        if (cards.isEmpty()) null else Section(title, cards, more)
     }.distinctBy { it.title }
+
+/** A page of an artist's records, and the token the next is asked for with, if there is one. */
+internal fun parseRecords(response: JsonElement): Pair<List<Card>, String?> =
+    response.findAll("musicTwoRowItemRenderer").mapNotNull(::parseTwoRow) to
+        (response.findFirst("nextContinuationData").child("continuation").string ?: response.findFirst("continuationCommand").child("token").string)
 
 /** The playlists or artists on a library page: every card that opens a page. */
 internal fun parsePages(response: JsonElement): List<Card> =

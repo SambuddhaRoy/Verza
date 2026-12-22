@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.verza.data.Card
+import com.verza.data.Section
 import com.verza.data.artAt
 import com.verza.data.youtube.Filter
 import com.verza.graph
@@ -60,6 +61,7 @@ import com.verza.ui.kit.Empty
 import com.verza.ui.kit.ListRow
 import com.verza.ui.kit.LocalDockHeight
 import com.verza.ui.kit.Masthead
+import com.verza.ui.kit.SectionTitle
 import com.verza.ui.kit.SongMenu
 import com.verza.ui.theme.LocalPalette
 import com.verza.ui.theme.Type
@@ -134,14 +136,18 @@ fun SearchPage(onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun Results(cards: List<Card>, onSong: (com.verza.data.Song) -> Unit, onOpen: (String) -> Unit) {
+private fun Results(sections: List<Section>, onSong: (com.verza.data.Song) -> Unit, onOpen: (String) -> Unit) {
     val playing by LocalContext.current.graph.player.state.collectAsState()
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp + LocalDockHeight.current)) {
-        items(cards, key = { it.song?.id ?: it.page ?: it.title }) { card ->
+        for (section in sections) {
+            if (section.title.isNotEmpty()) item(key = "t" + section.title) { SectionTitle(section.title) }
+            itemsIndexed(section.cards, key = { i, c -> section.title + (c.song?.id ?: c.page ?: "$i") }) { _, card ->
             val song = card.song
             ListRow(
                 title = card.title,
                 subtitle = card.subtitle,
+                // The one most likely meant, larger than the rest.
+                large = section.title == "Top result",
                 art = card.art?.let { artAt(it, 226) },
                 // Artists round, records square.
                 round = card.page?.startsWith("UC") == true,
@@ -149,6 +155,7 @@ private fun Results(cards: List<Card>, onSong: (com.verza.data.Song) -> Unit, on
                 onClick = { if (song != null) onSong(song) else card.page?.let(onOpen) },
                 trailing = song?.let { s -> { SongMenu(s) } },
             )
+            }
         }
     }
 }

@@ -5,7 +5,11 @@ import com.verza.data.Artist
 import com.verza.data.Card
 import com.verza.data.Link
 import com.verza.data.Song
+import com.verza.data.Section
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -66,6 +70,8 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
             }
             .build()
         http.newCall(request).execute().use { resp ->
+            // Too many searches from one address, and YouTube refuses them all for a while.
+            if (resp.code == 403 || resp.code == 429) throw Busy()
             if (!resp.isSuccessful) throw IOException("YouTube answered ${resp.code}")
             json.parseToJsonElement(resp.body!!.string())
         }
@@ -74,13 +80,65 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
     suspend fun search(query: String, filter: Filter): List<Card> =
         parseResults(post("search") { put("query", query); if (filter.params.isNotEmpty()) put("params", filter.params) })
 
+    private suspend fun hits(query: String, filter: Filter) =
+        parseHits(post("search") { put("query", query); put("params", filter.params) }, filter)
+
+    /** Searches of the last ten minutes, so going back to one (or to its filter) asks nothing. */
+    private val recent = object : LinkedHashMap<String, Pair<Long, List<Section>>>() {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Pair<Long, List<Section>>>) = size > 60
+    }
+
+    /**
+     * What the search page shows: for TOP its sections, the likeliest result over songs, artists,
+     * albums and playlists; for a filter, that alone.
+     */
+    suspend fun find(query: String, filter: Filter): List<Section> {
+        val key = "$filter ${query.trim().lowercase()}"
+        val now = System.currentTimeMillis()
+        synchronized(recent) { recent[key]?.takeIf { now - it.first < 600_000 }?.let { return it.second } }
+        return findNow(query, filter).also { synchronized(recent) { recent.remove(key); recent[key] = now to it } }
+    }
+
+    private suspend fun findNow(query: String, filter: Filter): List<Section> {
+        if (filter != Filter.TOP) return listOf(Section("", ordered(query, mapOf(filter to hits(query, filter))).getValue(filter).map { it.card })).filter { it.cards.isNotEmpty() }
+        // Two requests, not one for each kind: the mixed one has the artists, records and playlists, and
+        // the songs' has what its song rows lack (albums, lengths) and none of its uploads.
+        return coroutineScope {
+            val mixed = async { attempt { post("search") { put("query", query) } } }
+            val songs = attempt { hits(query, Filter.SONGS) }
+            val rest = mixed.await()
+            if (songs.isFailure && rest.isFailure) throw rest.exceptionOrNull()!!
+            arrange(query, rest.getOrNull()?.let(::parseMixed).orEmpty() + (Filter.SONGS to songs.getOrDefault(emptyList())), rest.getOrNull()?.let(::parseTop))
+        }
+    }
+
+    private inline fun <T> attempt(block: () -> T): Result<T> = runCatching(block).onFailure { if (it is CancellationException) throw it }
+
     suspend fun searchSongs(query: String): List<Song> =
         parseSongs(post("search") { put("query", query); put("params", Filter.SONGS.params) })
+
+    /** YouTube is refusing this address for now; trying again soon only makes it longer. */
+    class Busy : IOException("YouTube is busy")
 
     private suspend fun browse(id: String) = post("browse") { put("browseId", id) }
 
     suspend fun album(id: String): Album = parseAlbum(browse(id))
     suspend fun artist(id: String): Artist = parseArtist(browse(id))
+
+    /**
+     * Every album, or every single and EP, by an artist: the page behind [Section.more], a hundred at a
+     * time. Twenty pages is two thousand records; only a composer's catalogue comes near it.
+     */
+    suspend fun records(more: String): List<Card> {
+        var (cards, next) = parseRecords(post("browse") { put("browseId", more.substringBefore('?')); put("params", more.substringAfter('?')) })
+        repeat(19) {
+            val token = next ?: return@repeat
+            val page = parseRecords(post("browse") { put("continuation", token) })
+            cards = cards + page.first
+            next = page.second
+        }
+        return cards.distinctBy { it.page }
+    }
 
     /** The signed-in account's saved playlists, and the artists it follows. Not Home's own (HomeSync). */
     suspend fun accountPlaylists(): List<Card> = parsePages(browse("FEmusic_liked_playlists")).filter { it.title != com.verza.data.mixes.HomeSync.TITLE }

@@ -31,9 +31,12 @@ data class Card(
     val page: String? = null,
 )
 
-/** A titled row of cards: "quick picks", "new releases". */
+/**
+ * A titled row of cards: "quick picks", "new releases". [more] is where the rest of an artist's are: a
+ * playlist's page for their songs, or "MPAD…?params" for their records ([com.verza.data.youtube.YouTube.records]).
+ */
 @Serializable
-data class Section(val title: String, val cards: List<Card>)
+data class Section(val title: String, val cards: List<Card>, val more: String? = null)
 
 /** An album's or a playlist's page. */
 @Serializable

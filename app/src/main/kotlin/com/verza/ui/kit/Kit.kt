@@ -167,6 +167,7 @@ fun ListRow(
     onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    large: Boolean = false,
 ) {
     val p = LocalPalette.current
     val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -183,14 +184,14 @@ fun ListRow(
             icon != null -> Box(Modifier.padding(vertical = 6.dp).size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(24.dp))
             }
-            else -> Cover(art, 48.dp, Modifier.padding(vertical = 6.dp), round)
+            else -> Cover(art, if (large) 88.dp else 48.dp, Modifier.padding(vertical = if (large) 10.dp else 6.dp), round)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
                     // A video's title shown as a song's; the byline's dots the same as everywhere else.
-                    Text(com.verza.data.shownTitle(title, subtitle?.substringBefore(" • ")), style = Type.RowTitle.copy(fontSize = 16.sp, lineHeight = 21.sp), color = if (playing) p.accent else p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(com.verza.data.shownTitle(title, subtitle?.substringBefore(" • ")), style = if (large) Type.Section else Type.RowTitle.copy(fontSize = 16.sp, lineHeight = 21.sp), color = if (playing) p.accent else p.ink, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)
                     if (!subtitle.isNullOrBlank()) {
                         Text(subtitle.replace(" • ", " · "), style = Type.RowSubtitle.copy(fontSize = 14.sp, lineHeight = 19.sp), color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
