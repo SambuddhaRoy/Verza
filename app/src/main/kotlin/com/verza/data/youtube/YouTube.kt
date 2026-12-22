@@ -46,10 +46,10 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    private suspend fun post(endpoint: String, body: JsonObjectBuilder.() -> Unit): JsonElement = withContext(Dispatchers.IO) {
+    private suspend fun post(endpoint: String, visitor: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
             putJsonObject("context") {
-                putJsonObject("client") { put("clientName", "WEB_REMIX"); put("clientVersion", VERSION); put("hl", "en"); put("gl", "US") }
+                putJsonObject("client") { put("clientName", "WEB_REMIX"); put("clientVersion", VERSION); put("hl", "en"); put("gl", "US"); visitor?.let { put("visitorData", it) } }
             }
             body()
         }.toString()
@@ -130,10 +130,13 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
      * time. Twenty pages is two thousand records; only a composer's catalogue comes near it.
      */
     suspend fun records(more: String): List<Card> {
-        var (cards, next) = parseRecords(post("browse") { put("browseId", more.substringBefore('?')); put("params", more.substringAfter('?')) })
+        val first = post("browse") { put("browseId", more.substringBefore('?')); put("params", more.substringAfter('?')) }
+        // Without who asked first, YouTube answers for the next page with "Something went wrong".
+        val visitor = first.findFirst("visitorData").string
+        var (cards, next) = parseRecords(first)
         repeat(19) {
             val token = next ?: return@repeat
-            val page = parseRecords(post("browse") { put("continuation", token) })
+            val page = parseRecords(post("browse", visitor) { put("continuation", token) })
             cards = cards + page.first
             next = page.second
         }

@@ -102,5 +102,9 @@ class RankTest {
         val more = ""","moreContentButton":{"buttonRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"MPADUCx","params":"all"}}}}"""
         val sections = parseSections(Json.parseToJsonElement("[${shelf("Albums", more, tile)},${shelf("Featured on", "", tile)}]"))
         assertEquals(listOf("MPADUCx?all", null), sections.map { it.more })
+        // The top songs are a shelf of another kind, and stay at the top.
+        val song = """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"abcdefghijk"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Stronger"}]}}}]}}"""
+        val songs = """{"musicShelfRenderer":{"title":{"runs":[{"text":"Top songs"}]},"contents":[$song]}}"""
+        assertEquals(listOf("Top songs", "Albums"), parseSections(Json.parseToJsonElement("[$songs,${shelf("Albums", more, tile)}]")).map { it.title })
     }
 }

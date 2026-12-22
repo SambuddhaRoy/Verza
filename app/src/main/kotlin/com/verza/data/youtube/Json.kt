@@ -17,11 +17,11 @@ internal val JsonElement?.array: JsonArray? get() = this as? JsonArray
 internal fun JsonElement?.child(key: String): JsonElement? = (this as? JsonObject)?.get(key)
 
 /** Every object stored under [key], anywhere in the tree. */
-internal fun JsonElement.findAll(key: String): List<JsonObject> {
+internal fun JsonElement.findAll(vararg keys: String): List<JsonObject> {
     val out = ArrayList<JsonObject>()
     fun walk(el: JsonElement) {
         when (el) {
-            is JsonObject -> { (el[key] as? JsonObject)?.let(out::add); el.values.forEach(::walk) }
+            is JsonObject -> { keys.forEach { (el[it] as? JsonObject)?.let(out::add) }; el.values.forEach(::walk) }
             is JsonArray -> el.forEach(::walk)
             else -> Unit
         }

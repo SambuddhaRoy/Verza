@@ -79,12 +79,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) = LocalLook.curren
 
 /** A row's own small action, "Forget", "Remove": plain words in [color], 48dp tall. */
 @Composable
-fun SmallWord(text: String, color: Color, label: String = text, onClick: () -> Unit) {
+fun SmallWord(text: String, color: Color, label: String = text, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(
         text.sentence(),
         style = Type.RowTitle,
         color = color,
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .semantics { role = Role.Button; contentDescription = label }

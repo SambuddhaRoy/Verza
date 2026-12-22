@@ -364,11 +364,11 @@ private fun ArtistPage(artist: Artist, list: androidx.compose.foundation.lazy.La
             val songsHere = section.cards.all { it.song != null }
             val whole = records[section.title] ?: Records()
             item(key = "t" + section.title) {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(section.title, Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp)) {
+                    SectionTitle(section.title, Modifier.weight(1f).alignByBaseline())
                     if (section.more != null) com.verza.ui.kit.SmallWord(
                         if (whole.loading) "Loading…" else if (whole.open) "Show less" else "See all", p.accent,
-                        label = (if (whole.open) "Show fewer " else "See all ") + section.title,
+                        label = (if (whole.open) "Show fewer " else "See all ") + section.title, modifier = Modifier.alignByBaseline(),
                     ) {
                         if (songsHere) onOpen(section.more)
                         else model.toggle(section) { android.widget.Toast.makeText(context, "Couldn't load them. Try again", android.widget.Toast.LENGTH_SHORT).show() }

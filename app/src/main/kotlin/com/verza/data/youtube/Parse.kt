@@ -75,9 +75,9 @@ private fun parseTwoRow(item: JsonObject): Card? {
     }
 }
 
-/** The shelves of a feed or an artist's page. */
+/** The shelves of a feed or an artist's page, in the page's order: an artist's top songs come first. */
 internal fun parseSections(response: JsonElement): List<Section> =
-    (response.findAll("musicCarouselShelfRenderer") + response.findAll("musicShelfRenderer")).mapNotNull { shelf ->
+    response.findAll("musicCarouselShelfRenderer", "musicShelfRenderer").mapNotNull { shelf ->
         val title = shelf.firstRun("title") ?: shelf.firstRun("header") ?: return@mapNotNull null
         val cards = (shelf["contents"] as? JsonArray).orEmpty().mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null

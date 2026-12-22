@@ -83,6 +83,8 @@ private val FILLER = setOf("a", "an", "the", "of", "and", "by", "in", "on", "to"
 
 /** Someone else's take on a song or record, which isn't what's meant unless it's asked for. */
 private val TAKES = Regex("""\b(karaoke|tribute|lullaby|lullabies|slowed|sped up|nightcore|8d|type beat|workout (?:mix|version)|in the style of|made famous|cover version|instrumental|versions? of|ringtone)\b""", RegexOption.IGNORE_CASE)
+/** A record of remixes comes after the records. A song's remix can be the one everybody knows. */
+private val REMIX = Regex("""\bremix(es)?\b""", RegexOption.IGNORE_CASE)
 private val MARKS = Regex("""\p{M}+""")
 private val APART = Regex("""[^\p{L}\p{N}]+""")
 private val SHOUT = Regex("""(\p{L})!(?=\p{L})""")
@@ -152,7 +154,7 @@ internal fun rank(query: String, list: List<Hit>, kind: Filter, artist: String =
         } else listOf(
             tier,
             if (artist.isNotEmpty() && kind != Filter.ARTISTS && covers(asked(artist), h.by) < 1) 1 else 0,
-            if (TAKES.containsMatchIn(title) && !TAKES.containsMatchIn(query)) 1 else 0,
+            if ((TAKES.containsMatchIn(title) && !TAKES.containsMatchIn(query)) || (kind == Filter.ALBUMS && REMIX.containsMatchIn(title) && !REMIX.containsMatchIn(query))) 1 else 0,
             if (same(title, query) || (kind != Filter.ARTISTS && same("$title ${h.by}", query))) 0 else 1,
             if (h.size != null && most > 0) floor(log10(most / maxOf(h.size, 1.0)) / 1.5).toInt() else 0,
             i,

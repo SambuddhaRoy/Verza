@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -307,11 +308,9 @@ object ExpressiveLook : Look("expressive", "Expressive", "Colours from the cover
             // and the playing song on the same row, so a phone on its side keeps its height for the page.
             if (state.wide) Row(Modifier.fillMaxWidth().background(p.surface).navigationBarsPadding().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { MiniPlayer(state.now, state.openPlayer) }
-                ShortNavigationBar(
-                    modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max), containerColor = p.surface,
-                    windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-                    arrangement = androidx.compose.material3.ShortNavigationBarArrangement.Centered,
-                ) {
+                // The bar's items in a row of their own: the bar itself wants the whole width, and asked for
+                // less (IntrinsicSize) its centred layout crashes.
+                Row(Modifier.height(64.dp).padding(end = 12.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                     for (tab in state.tabs) {
                         val on = tab.route == state.current
                         ShortNavigationBarItem(
