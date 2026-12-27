@@ -41,6 +41,7 @@ Or get it with [Obtainium](https://github.com/ImranR98/Obtainium):
 - **Lossless downloads.** Save songs as FLAC, as good as the original recording.
 - **Lyrics in time.** Follow along, line by line.
 - **Made for you.** Home, mixes and Discovery radio, built from what you play. Signed in, Home is the same on every device.
+- **Random.** Tap one button and get an endless playlist of a genre picked by chance, in the languages you choose.
 - **Your year in music.** See your top songs, artists and genres each December, then keep its playlists and share it.
 - **Mix like a DJ.** Each song goes into the next on the beat, with a DJ's echoes, rolls and cuts. Or just take out the silence between songs.
 - **Your own music.** Songs already on your phone play right alongside everything else.
