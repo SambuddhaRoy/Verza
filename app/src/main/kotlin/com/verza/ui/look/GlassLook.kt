@@ -328,6 +328,8 @@ private fun GlassTabBar(tabs: List<Tab>, current: String?, go: (String) -> Unit)
     val source = remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
     val tick = com.verza.ui.kit.rememberTick(android.view.HapticFeedbackConstants.CLOCK_TICK)
+    // Five tabs at their full width are wider than the narrowest phones: there they share what there is.
+    val each = minOf(66.dp, ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44) / tabs.size).dp)
     Row(
         Modifier.height(BarHeight).takesTouches().glass(CircleShape, BarHeight / 2, held).padding(6.dp)
             .drawBehind {
@@ -341,7 +343,7 @@ private fun GlassTabBar(tabs: List<Tab>, current: String?, go: (String) -> Unit)
         for (tab in tabs) {
             val on = tab.route == current
             Box(
-                Modifier.size(width = 66.dp, height = BarHeight - 12.dp).clip(CircleShape).clickable(source, null) { if (!on) tick(); go(tab.route) }
+                Modifier.size(width = each, height = BarHeight - 12.dp).clip(CircleShape).clickable(source, null) { if (!on) tick(); go(tab.route) }
                     .semantics { role = Role.Tab; selected = on; contentDescription = tab.label },
                 contentAlignment = Alignment.Center,
             ) { Icon(tab.icon, null, tint = if (on) p.ink else p.inkMuted, modifier = Modifier.size(23.dp)) }

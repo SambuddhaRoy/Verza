@@ -42,6 +42,8 @@ object Fonts {
      */
     val GoogleSansText = family(R.font.google_sans_flex, 400, 500, 600, 700) { arrayOf(FontVariation.Setting("opsz", 14f)) }
     val GoogleSansDisplay = family(R.font.google_sans_flex, 400, 500, 600, 700) { arrayOf(FontVariation.Setting("opsz", 36f)) }
+    /** Its rounded cut, for the genre's name on Random. */
+    val GoogleSansRound = family(R.font.google_sans_flex, 700) { arrayOf(FontVariation.Setting("opsz", 36f), FontVariation.Setting("ROND", 100f)) }
 
     /** What Settings > Look > Font offers, besides a file. */
     val CHOICES = listOf("system" to "System", "inter" to "Inter", "serif" to "Serif", "mono" to "Monospace", "condensed" to "Condensed")

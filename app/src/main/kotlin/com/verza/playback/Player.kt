@@ -40,6 +40,8 @@ data class NowPlaying(
     val repeat: Int = REPEAT_MODE_OFF,
     /** "FLAC · 24-bit / 96 kHz" when the song really is lossless, else null. */
     val lossless: String? = null,
+    /** What an endless queue was played from (Random's pick), while it's the one playing. */
+    val from: Any? = null,
 )
 
 /**
@@ -104,7 +106,17 @@ class Player(
 
     private fun act(block: (MediaController) -> Unit) { scope.launch(Dispatchers.Main) { block(ready()) } }
 
-    fun play(songs: List<Song>, index: Int = 0, startMs: Long = 0) = act { c ->
+    /** A queue without an end: what it's from, and where its next songs come from as it runs out. */
+    private class Endless(val from: Any, val more: suspend () -> List<Song>) { var asking = false }
+    private var endless: Endless? = null
+
+    /** [songs] from [index], and [more] after them each time the queue nears its end; [from] shows in [state]. */
+    fun playEndless(songs: List<Song>, index: Int, from: Any, more: suspend () -> List<Song>) = start(songs, index, 0, Endless(from, more))
+
+    fun play(songs: List<Song>, index: Int = 0, startMs: Long = 0) = start(songs, index, startMs, null)
+
+    private fun start(songs: List<Song>, index: Int, startMs: Long, from: Endless?) = act { c ->
+        endless = from
         c.setMediaItems(songs.map(::item), index.coerceIn(0, songs.lastIndex.coerceAtLeast(0)), startMs)
         c.shuffleModeEnabled = false
         c.prepare(); c.play()
@@ -131,11 +143,13 @@ class Player(
 
     /** Keeps the song playing and puts [songs] after it, in place of whatever came next. */
     fun replaceUpcoming(songs: List<Song>) = act { c ->
+        endless = null
         c.removeMediaItems(c.currentMediaItemIndex + 1, c.mediaItemCount)
         c.addMediaItems(songs.map(::item))
     }
 
     fun shuffle(songs: List<Song>) = act { c ->
+        endless = null
         c.setMediaItems(songs.map(::item)); c.shuffleModeEnabled = true
         c.seekTo(c.currentTimeline.getFirstWindowIndex(true), 0); c.prepare(); c.play()
     }
@@ -165,7 +179,20 @@ class Player(
             shuffle = c.shuffleModeEnabled,
             repeat = c.repeatMode,
             lossless = lossless(c.currentTracks),
+            from = endless?.from,
         )
+        endless?.let { e -> if (!e.asking && c.mediaItemCount - c.currentMediaItemIndex <= 6) extend(c, e) }
+    }
+
+    private fun extend(c: MediaController, e: Endless) {
+        e.asking = true
+        scope.launch(Dispatchers.Main) {
+            val more = runCatching { e.more() }.getOrDefault(emptyList())
+            if (endless === e && c.isConnected) c.addMediaItems(more.map(::item))
+            // Nothing came (offline): the next song's start asks again, not this instant.
+            if (more.isEmpty()) kotlinx.coroutines.delay(15_000)
+            e.asking = false
+        }
     }
 
     /** The format the player really opened, for the Lossless mark. */

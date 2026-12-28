@@ -41,6 +41,12 @@ private fun JsonElement?.firstRunText(): String? = this?.findFirst("runs")?.arra
 internal fun parseSongs(response: JsonElement): List<Song> =
     response.findAll("musicResponsiveListItemRenderer").mapNotNull(::parseSongRow).distinctBy { it.id }
 
+/** A playlist's songs: the length is in a fixed column at the row's end, and one that's been taken down has no link to play. */
+internal fun parsePlaylistSongs(response: JsonElement): List<Song> =
+    response.findAll("musicResponsiveListItemRenderer").mapNotNull { row ->
+        parseSongRow(row)?.let { s -> if (s.durationMs > 0) s else s.copy(durationMs = row["fixedColumns"].runTexts().lastOrNull { it.isDuration() }.durationMs()) }
+    }.distinctBy { it.id }
+
 /** A row in mixed search results: a song, or an album, playlist or artist to open. */
 internal fun parseResultRow(row: JsonObject): Card? {
     val columns = row["flexColumns"] as? JsonArray ?: return null

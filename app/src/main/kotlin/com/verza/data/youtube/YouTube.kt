@@ -123,6 +123,9 @@ class YouTube(private val http: OkHttpClient, private val cookie: () -> String?)
     private suspend fun browse(id: String) = post("browse") { put("browseId", id) }
 
     suspend fun album(id: String): Album = parseAlbum(browse(id))
+
+    /** A playlist's first hundred songs, each with its length (a playlist's rows keep it in a column of its own). */
+    suspend fun playlistSongs(id: String): List<Song> = parsePlaylistSongs(browse("VL" + id.removePrefix("VL")))
     suspend fun artist(id: String): Artist = parseArtist(browse(id))
 
     /**

@@ -156,10 +156,18 @@ object ExpressiveLook : Look("expressive", "Expressive", "Colours from the cover
         paletteOf(coverScheme(swatches, dark, 0.0) ?: baseline(dark))
 
     override fun palette(swatches: List<Color>, dark: Boolean, context: android.content.Context): Palette {
-        // Standard 0, medium 0.5, high 1: Android 14's own setting, which the system's schemes already follow.
-        val contrast = if (Build.VERSION.SDK_INT >= 34) context.getSystemService(android.app.UiModeManager::class.java).contrast.toDouble() else 0.0
-        return paletteOf(coverScheme(swatches, dark, contrast) ?: if (Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) else baseline(dark))
+        return paletteOf(coverScheme(swatches, dark, contrast(context)) ?: if (Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) else baseline(dark))
     }
+
+    /** Random's page, in its genre's own colour. */
+    @Composable override fun Random(m: com.verza.ui.random.RandomModel) = com.verza.ui.random.ShapePage(m)
+    internal fun forHue(hue: Int, dark: Boolean, context: android.content.Context) = paletteOf(
+        // Tonal Spot, not the cover's Fidelity, which would make the header as bright as the seed.
+        dynamicColorScheme(seedColor = Color(com.materialkolor.hct.Hct.from(hue.toDouble(), 52.0, 58.0).toInt()), isDark = dark, style = PaletteStyle.TonalSpot, contrastLevel = contrast(context), specVersion = ColorSpec.SpecVersion.SPEC_2025),
+    )
+
+    /** Standard 0, medium 0.5, high 1: Android 14's own setting, which the system's schemes already follow. */
+    private fun contrast(context: android.content.Context) = if (Build.VERSION.SDK_INT >= 34) context.getSystemService(android.app.UiModeManager::class.java).contrast.toDouble() else 0.0
 
     private fun baseline(dark: Boolean) = if (dark) darkColorScheme() else lightColorScheme()
 
@@ -437,7 +445,7 @@ object ExpressiveLook : Look("expressive", "Expressive", "Colours from the cover
 }
 
 /** [morph] at [progress], scaled from its unit square to the size it clips. */
-private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
+internal class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = morph.toPath(progress, android.graphics.Path())
         path.transform(android.graphics.Matrix().apply { setScale(size.width, size.height) })

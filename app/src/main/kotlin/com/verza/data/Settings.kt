@@ -97,6 +97,10 @@ class Settings(private val context: Context) {
 
     /** What Discovery radio has offered, oldest first. */
     val discoveryServed = JsonSetting(context, "discovery_served", ListSerializer(String.serializer()), emptyList())
+    /** Random (data/random): the languages it picks from, the genres that came up and the songs given, oldest first. */
+    val randomLangs = JsonSetting(context, "random_langs", ListSerializer(String.serializer()), listOf("English"))
+    val randomRecent = JsonSetting(context, "random_recent", ListSerializer(String.serializer()), emptyList())
+    val randomGiven = JsonSetting(context, "random_given", ListSerializer(String.serializer()), emptyList())
     val savedQueue = JsonSetting(context, "saved_queue", SavedQueue.serializer(), SavedQueue())
     /** A folder the listener chose for downloads (a tree URI), or empty for Music/Verza. */
     val downloadFolder = Setting(context, stringPreferencesKey("download_tree_uri"), "")

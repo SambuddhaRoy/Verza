@@ -155,6 +155,9 @@ abstract class Look(val id: String, val name: String, val note: String) {
     /** The tabs and the playing song, at the foot of the screen over the pages. */
     @Composable open fun Dock(state: DockState, modifier: Modifier) = GlassDock(state, modifier)
 
+    /** Random: a subgenre by chance and its endless playlist (ui/random). */
+    @Composable internal open fun Random(m: com.verza.ui.random.RandomModel) = com.verza.ui.random.DropPage(m)
+
     // Now Playing.
 
     /** Now Playing's colours, made from the page's. */

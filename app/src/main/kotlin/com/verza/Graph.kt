@@ -55,6 +55,8 @@ class Graph(val context: Context) {
     /** Your year in music (data/year). */
     val year by lazy { com.verza.data.year.YearRepository(context, scope, db.stats(), genres, youtube) }
     val discovery by lazy { com.verza.data.mixes.Discovery(mixSource, db, settings.discoveryServed) }
+    /** Random: a subgenre by chance and its endless playlist (data/random). */
+    val random by lazy { com.verza.data.random.Random(context, scope, youtube, settings.randomRecent, settings.randomGiven) }
     /** The equaliser, bass and loudness on the player's output (bound by PlaybackService). */
     val effects by lazy { com.verza.playback.AudioEffectsController() }
     val updates: com.verza.data.Updates by lazy { com.verza.data.Updates(context, http) }

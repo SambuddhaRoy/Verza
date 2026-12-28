@@ -153,6 +153,12 @@ fun SettingsPage(onBack: () -> Unit, onSignIn: () -> Unit, onEqualizer: () -> Un
                         Part.Library -> item {
                             Group(null, Modifier.padding(horizontal = 16.dp)) { com.verza.ui.year.YearSettingsRow() }
                             Group(null, Modifier.padding(horizontal = 16.dp)) { LibraryFile() }
+                            Group("Random", Modifier.padding(horizontal = 16.dp)) {
+                                val langs by s.randomLangs.flow.collectAsState(initial = listOf("English"))
+                                var choosing by remember { mutableStateOf(false) }
+                                NavRow(null, "Languages", com.verza.ui.random.langsLabel(langs)) { choosing = true }
+                                if (choosing) com.verza.ui.random.Languages(onDone = { choosing = false })
+                            }
                             Group("Search", Modifier.padding(horizontal = 16.dp)) {
                                 Toggle("Save search history", null, s.saveSearchHistory)
                                 Hairline()

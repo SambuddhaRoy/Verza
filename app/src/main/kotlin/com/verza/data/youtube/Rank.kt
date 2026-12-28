@@ -82,7 +82,7 @@ internal fun parseTop(response: JsonElement): Hit? {
 private val FILLER = setOf("a", "an", "the", "of", "and", "by", "in", "on", "to", "feat", "ft", "song", "songs", "official", "video", "audio", "lyrics", "music")
 
 /** Someone else's take on a song or record, which isn't what's meant unless it's asked for. */
-private val TAKES = Regex("""\b(karaoke|tribute|lullaby|lullabies|slowed|sped up|nightcore|8d|type beat|workout (?:mix|version)|in the style of|made famous|cover version|instrumental|versions? of|ringtone)\b""", RegexOption.IGNORE_CASE)
+internal val TAKES = Regex("""\b(karaoke|tribute|lullaby|lullabies|slowed|sped up|nightcore|8d|type beat|workout (?:mix|version)|in the style of|made famous|cover version|instrumental|versions? of|ringtone)\b""", RegexOption.IGNORE_CASE)
 /** A record of remixes comes after the records. A song's remix can be the one everybody knows. */
 private val REMIX = Regex("""\bremix(es)?\b""", RegexOption.IGNORE_CASE)
 private val MARKS = Regex("""\p{M}+""")
@@ -91,7 +91,7 @@ private val SHOUT = Regex("""(\p{L})!(?=\p{L})""")
 private val QUOTES = Regex("['’`]")
 private val SPACE = Regex("""\s+""")
 
-private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(MARKS, "")
+internal fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(MARKS, "")
     .replace('$', 's').replace(SHOUT, "$1i").replace(QUOTES, "")
 
 /** Its words; a word with punctuation inside is also itself without it ("ac/dc": ac, dc, acdc). */

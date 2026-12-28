@@ -62,7 +62,7 @@ import com.verza.ui.look.LocalLook
  */
 val LocalDockHeight = compositionLocalOf { 0.dp }
 
-/** False in a place kept alive but not showing (the Shell keeps the four tabs composed), so its back handlers stand aside. */
+/** False in a place kept alive but not showing (the Shell keeps the five tabs composed), so its back handlers stand aside. */
 val LocalShown = compositionLocalOf { true }
 
 /** "recently played" as "Recently played": Apple's sentence case, for words that arrive lowercase. */
@@ -168,6 +168,8 @@ fun ListRow(
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     large: Boolean = false,
+    words: Modifier = Modifier,
+    clipped: Boolean = true,
 ) {
     val p = LocalPalette.current
     val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -175,7 +177,7 @@ fun ListRow(
         modifier = modifier
             .fillMaxWidth()
             .squish(source, 0.98f)
-            .clip(Corner)
+            .then(if (clipped) Modifier.clip(Corner) else Modifier)
             .combinedClickable(source, androidx.compose.foundation.LocalIndication.current, onClick = onClick, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -187,7 +189,7 @@ fun ListRow(
             else -> Cover(art, if (large) 88.dp else 48.dp, Modifier.padding(vertical = if (large) 10.dp else 6.dp), round)
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).then(words)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
                     // A video's title shown as a song's; the byline's dots the same as everywhere else.

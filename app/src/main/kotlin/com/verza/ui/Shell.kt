@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -80,6 +82,7 @@ import kotlinx.coroutines.launch
 private val Tabs = listOf(
     Tab("home", "Home", Icons.Rounded.Home, idle = Icons.Outlined.Home),
     Tab("library", "Library", Icons.Rounded.LibraryMusic, idle = Icons.Outlined.LibraryMusic),
+    Tab("random", "Random", Icons.Rounded.Casino, idle = Icons.Outlined.Casino),
     Tab("sound", "Your Sound", Icons.Rounded.GraphicEq, idle = Icons.Outlined.GraphicEq),
     Tab("search", "Search", Icons.Rounded.Search, search = true, idle = Icons.Outlined.Search),
 )
@@ -87,7 +90,7 @@ private val Tabs = listOf(
 private fun isTab(entry: androidx.navigation.NavBackStackEntry) = entry.destination.route == "tabs"
 
 /**
- * One of the four places: placed (and so drawn and touchable) only while it's the one shown, fading in
+ * One of the five places: placed (and so drawn and touchable) only while it's the one shown, fading in
  * quickly as it comes. Hidden, it stays composed, scrolled where it was.
  */
 @Composable
@@ -121,7 +124,7 @@ fun Shell() {
     var lyricsOpen by rememberSaveable { mutableStateOf(false) }
     var standbyOpen by rememberSaveable { mutableStateOf(false) }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    // The four places live side by side, each kept once opened. Through Navigation each was built afresh
+    // The five places live side by side, each kept once opened. Through Navigation each was built afresh
     // on every switch (saved state restored into a new composition): every list, cover and lookup again.
     var tab by rememberSaveable { mutableStateOf("home") }
     var opened by rememberSaveable { mutableStateOf(listOf("home")) }
@@ -175,6 +178,7 @@ fun Shell() {
                                                 "home" -> HomePage(onOpen = open, onSettings = { nav.navigate("settings") })
                                                 "search" -> SearchPage(onOpen = open)
                                                 "library" -> LibraryPage(onOpen = open)
+                                                "random" -> com.verza.ui.random.RandomPage()
                                                 else -> Column(Modifier.fillMaxSize()) {
                                                     com.verza.ui.kit.Masthead("Your Sound")
                                                     com.verza.ui.library.YourSound()
@@ -197,7 +201,8 @@ fun Shell() {
             glass = {
                 if (look.edgeFade) {
                     // The edges: lists soften into the status bar and under the dock, rather than being cut.
-                    Box(Modifier.statusBarsPadding().fillMaxWidth().height(16.dp).background(Brush.verticalGradient(listOf(p.canvas, p.canvas.copy(alpha = 0f)))))
+                    // (Random's own picture goes up to the top of the screen; it fades what scrolls itself.)
+                    if (route != "tabs" || tab != "random") Box(Modifier.statusBarsPadding().fillMaxWidth().height(16.dp).background(Brush.verticalGradient(listOf(p.canvas, p.canvas.copy(alpha = 0f)))))
                     if (route != "signin") Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dock + 16.dp).background(Brush.verticalGradient(0f to p.canvas.copy(alpha = 0f), 0.55f to p.canvas.copy(alpha = 0.6f), 1f to p.canvas.copy(alpha = 0.96f))))
                 }
                 // Signing in is Google's page, whole; the dock would cover its foot.
